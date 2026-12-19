@@ -26,11 +26,31 @@ print(json.dumps(out))
 """
 
 
-@pytest.fixture
-def env(tmp_path, monkeypatch):
-    exe = tmp_path / "claude"
+def make_fake_claude(folder):
+    """A runnable stand-in for the claude command. Windows ignores #! lines, so build a real .exe there.
+
+    A .cmd wrapper is not an option: cmd.exe cuts arguments at the first newline, and prompts contain them.
+    """
+    if sys.platform == "win32":
+        from pip._vendor.distlib.scripts import ScriptMaker  # the launcher pip itself uses; needs pip in the venv
+
+        src = folder / "fake_src"
+        src.mkdir()
+        (src / "claude.py").write_text(FAKE.format(py="python"), encoding="utf-8")
+        maker = ScriptMaker(str(src), str(folder), add_launchers=True)
+        maker.executable = sys.executable
+        maker.variants = {""}
+        maker.make("claude.py")
+        return folder / "claude.exe"
+    exe = folder / "claude"
     exe.write_text(FAKE.format(py=sys.executable))
     exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    return exe
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    exe = make_fake_claude(tmp_path)
     cfg = load_config()
     cfg["paths"]["data_dir"] = str(tmp_path / "data")
     cfg["cloud"]["claude_code_path"] = str(exe)
