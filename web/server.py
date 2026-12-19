@@ -139,12 +139,14 @@ def make_handler(app: App):
                     "settings": lambda: api.get_settings(conn),
                     "search": lambda: api.search_api(conn, cfg, q.get("q", ""), q.get("course"), q.get("mode")),
                 }
+                if parts == ["cloud", "status"]:
+                    return self._json(api.cloud_status(conn, cfg))
                 if len(parts) == 1 and parts[0] in routes:
                     return self._json(routes[parts[0]]())
             if method == "POST":
                 body = self._body()
                 if parts == ["cloud"]:
-                    return self._json(api.set_cloud_enabled(conn, cfg, body.get("enabled")))
+                    return self._json(api.set_cloud(conn, cfg, body))
                 if parts == ["settings"]:
                     return self._json(api.save_settings(conn, body.get("settings")))
                 if parts == ["chat"]:

@@ -18,6 +18,7 @@ ADDED_COLUMNS = [
     ("assignments", "score", "REAL"),       # percent earned once graded
     ("exams", "score", "REAL"),
     ("exams", "location", "TEXT"),
+    ("cloud_usage", "provider", "TEXT"),      # claude_code (plan) or api (billed per use)
 ]
 
 SCHEMA = """

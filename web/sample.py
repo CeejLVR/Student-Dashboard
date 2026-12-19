@@ -114,8 +114,9 @@ CARDS = [
     ("Dijkstra shortest paths", "What does Dijkstra require of edge weights?", "They must be non-negative."),
 ]
 
-CLOUD = [(-12, "handwriting", "claude-sonnet-5-5", 0.84), (-9, "syllabus", "claude-sonnet-5-5", 0.31),
-         (-5, "handwriting", "claude-sonnet-5-5", 0.62), (-2, "summary", "claude-sonnet-5-5", 0.37)]
+# (days ago, job, provider, model, cost). Claude Code calls are covered by the plan, so cost 0.
+CLOUD = [(-12, "handwriting", "claude_code", "claude-opus-5-5", 0), (-9, "syllabus", "claude_code", "claude-opus-5-5", 0),
+         (-5, "handwriting", "claude_code", "claude-opus-5-5", 0), (-2, "summary", "api", "claude-opus-5-5", 0.37)]
 
 
 def build_demo(cfg: dict, base: Path) -> sqlite3.Connection:
@@ -167,11 +168,10 @@ def seed(conn: sqlite3.Connection, now: datetime) -> None:
         due = now - timedelta(hours=1) if n < 6 else now + timedelta(days=3)
         conn.execute("INSERT INTO cards(topic_id, front, back, fsrs_state) VALUES (?, ?, ?, ?)",
                      (t_ids[topic], front, back, json.dumps({"due": due.isoformat()})))
-    for days, job, model, cost in CLOUD:
+    for days, job, provider, model, cost in CLOUD:
         when = now + timedelta(days=days)
         if when.month != now.month:  # keep the sample spend inside the current month
             when = now.replace(day=1, hour=9)
-        conn.execute("INSERT INTO cloud_usage(at, job_type, model, input_tokens, output_tokens, cost_usd) "
-                     "VALUES (?, ?, ?, ?, ?, ?)", (when.isoformat(sep=" "), job, model, int(cost * 90000),
-                                                   int(cost * 9000), cost))
+        conn.execute("INSERT INTO cloud_usage(at, job_type, model, provider, input_tokens, output_tokens, cost_usd) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)", (when.isoformat(sep=" "), job, model, provider, 42000, 3100, cost))
     conn.commit()

@@ -4,3 +4,5 @@ numpy==2.5.3
 pytest==9.2.0
 # Optional, not installed by default (large, pulls in PyTorch):
 # docling
+# Optional, only for the API-key cloud provider or fallback (default provider is Claude Code):
+# anthropic

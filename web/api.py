@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ask.search import keyword_search, search, terms
+from common import cloud as cloud_mod
 from common.embed import OllamaEmbedder
 
 NOT_FOUND = "Nothing found in your indexed material for that question."
@@ -202,33 +203,48 @@ def study(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             "cards_due": due, "cards_total": len(cards)}
 
 
-CLOUD_KEY = "cloud_enabled"
-
-
 def cloud_enabled(conn: sqlite3.Connection, cfg: dict) -> bool:
-    """The one switch every cloud job must check. Dashboard choice wins over config/settings.toml."""
-    row = conn.execute("SELECT value FROM settings WHERE key = ?", (CLOUD_KEY,)).fetchone()
-    return json.loads(row["value"]) if row else bool(cfg.get("cloud", {}).get("enabled"))
+    """The one switch every cloud job must check (common/cloud.run checks it too)."""
+    return cloud_mod.enabled(conn, cfg)
+
+
+def set_cloud(conn: sqlite3.Connection, cfg: dict, changes: dict) -> dict:
+    """Change the on/off switch and/or the provider. Any subset of enabled, provider, fallback_to_api."""
+    if not changes:
+        raise ValueError("nothing to change")
+    if "enabled" in changes:
+        if not isinstance(changes["enabled"], bool):
+            raise ValueError("enabled must be true or false")
+        cloud_mod._set(conn, "cloud_enabled", changes["enabled"])
+    if "provider" in changes or "fallback_to_api" in changes:
+        prefs = cloud_mod.provider_prefs(conn, cfg)
+        cloud_mod.save_provider_prefs(conn, changes.get("provider", prefs["provider"]),
+                                      changes.get("fallback_to_api", prefs["fallback_to_api"]))
+    return cloud(conn, cfg)
 
 
 def set_cloud_enabled(conn: sqlite3.Connection, cfg: dict, enabled) -> dict:
-    if not isinstance(enabled, bool):
-        raise ValueError("enabled must be true or false")
-    conn.execute("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now')) "
-                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-                 (CLOUD_KEY, json.dumps(enabled)))
-    conn.commit()
-    return cloud(conn, cfg)
+    return set_cloud(conn, cfg, {"enabled": enabled})
+
+
+def cloud_status(conn: sqlite3.Connection, cfg: dict) -> dict:
+    """Provider readiness (runs `claude --version`), for the Settings page only."""
+    return {**cloud(conn, cfg), **cloud_mod.status(conn, cfg)}
 
 
 def cloud(conn: sqlite3.Connection, cfg: dict, now: datetime | None = None) -> dict:
     """On/off state plus this month's logged usage (a readout only; nothing is capped)."""
     now = now or _now()
     month = now.strftime("%Y-%m")
-    rows = conn.execute("SELECT job_type, COUNT(*) AS calls, SUM(cost_usd) AS cost FROM cloud_usage "
-                        "WHERE substr(at, 1, 7) = ? GROUP BY job_type ORDER BY cost DESC", (month,)).fetchall()
-    return {"enabled": cloud_enabled(conn, cfg), "calls": sum(r["calls"] for r in rows),
-            "spent_usd": round(sum(r["cost"] or 0 for r in rows), 2), "by_job": [dict(r) for r in rows]}
+    rows = conn.execute("SELECT job_type, COALESCE(provider, 'api') AS provider, COUNT(*) AS calls, "
+                        "SUM(cost_usd) AS cost FROM cloud_usage WHERE substr(at, 1, 7) = ? "
+                        "GROUP BY job_type, provider ORDER BY calls DESC", (month,)).fetchall()
+    by_provider = {p: sum(r["calls"] for r in rows if r["provider"] == p) for p in cloud_mod.PROVIDERS}
+    return {"enabled": cloud_enabled(conn, cfg), **cloud_mod.provider_prefs(conn, cfg),
+            "calls": sum(r["calls"] for r in rows), "calls_by_provider": by_provider,
+            # Only API calls cost money; Claude Code calls are covered by the Claude plan.
+            "spent_usd": round(sum(r["cost"] or 0 for r in rows if r["provider"] == "api"), 2),
+            "by_job": [dict(r) for r in rows]}
 
 
 def library(conn: sqlite3.Connection, cfg: dict) -> dict:

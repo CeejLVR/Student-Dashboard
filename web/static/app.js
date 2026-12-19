@@ -186,10 +186,61 @@ function renderNav(active) {
       <div class="meter">
         <div class="row"><span class="row" style="gap:6px">${icon("cloud")}Cloud models</span>${cloudSwitch(cloud.enabled)}</div>
         <div class="faint" style="margin-top:6px">${cloud.enabled ? "On for handwriting, syllabus and long summaries" : "Off: everything runs locally"}</div>
-        <div class="faint">This month: ${cloud.calls} call${cloud.calls === 1 ? "" : "s"} · ~$${cloud.spent_usd.toFixed(2)}</div>
+        <div class="faint">Via ${cloud.provider === "api" ? "API key" : "Claude Code"} · ${plural(cloud.calls, "call")} this month</div>
       </div>`;
     bindCloudSwitches($("#side-foot"));
   }
+}
+const PROVIDER_LABEL = { claude_code: "Claude Code (your Claude plan)", api: "API key (billed per use)" };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function usageLine(c) {
+  const cc = c.calls_by_provider?.claude_code || 0, api = c.calls_by_provider?.api || 0;
+  const parts = [];
+  if (cc || !api) parts.push(`${plural(cc, "call")} via Claude Code`);
+  if (api) parts.push(`${plural(api, "API call")} ~$${c.spent_usd.toFixed(2)}`);
+  return `This month: ${parts.join(" · ")}`;
+}
+function cloudSection(c, st) {
+  if (!c) return "";
+  const seg = (key, options, cur) => `<div class="seg" role="group">${options.map(([v, l]) =>
+    `<button type="button" data-cloud-${key}="${v}" aria-pressed="${cur === v}">${l}</button>`).join("")}</div>`;
+  const ready = (x) => (x ? `<span class="chip ${x.ready ? "good" : "warn"}">${x.ready ? "Ready" : "Needs setup"}</span>` : `<span class="faint small">Checking…</span>`);
+  const row = (label, hint, control) => `<div class="set-row"><div><div class="lbl">${label}</div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>${control}</div>`;
+  return `<div class="card-head"><h2>Cloud models</h2></div>
+    <div class="desc">Used only for handwriting transcription, syllabus parsing and long summaries, and those results carry a cloud marker. When off, nothing leaves your PC.</div>
+    ${row("Use cloud models", usageLine(c), cloudSwitch(c.enabled))}
+    ${row("Run cloud jobs with", c.provider === "claude_code"
+      ? "Runs <span class=\"mono\">claude -p</span> on this PC with your Claude sign-in, so it uses your Pro plan's limits. No API key needed."
+      : "Uses an Anthropic API key (ANTHROPIC_API_KEY). Billed per use to your Console account, not your Pro plan.",
+      seg("provider", [["claude_code", "Claude Code (Pro plan)"], ["api", "API key"]], c.provider))}
+    ${c.provider === "claude_code" ? row("Fall back to the API", "If Claude Code is signed out or hits a usage limit, retry once with your API key.",
+      `<button type="button" class="sw" role="switch" data-cloud-fallback aria-checked="${c.fallback_to_api}" aria-label="Fall back to the API"></button>`) : ""}
+    ${row("Claude Code", esc(st?.claude_code?.message || ""), ready(st?.claude_code))}
+    ${row("API key", esc(st?.api?.message || ""), ready(st?.api))}
+    ${(c.by_job || []).map((j) => row(`<span class="muted">${esc(cap(j.job_type))}</span>`, "",
+      `<span class="small muted">${plural(j.calls, "call")} · ${j.provider === "api" ? `API ~$${Number(j.cost || 0).toFixed(2)}` : "Claude Code"}</span>`)).join("")}`;
+}
+async function refreshCloudStatus() {
+  try {
+    state.cloudStatus = await api("/api/cloud/status");
+    state.overview.cloud = { ...state.overview.cloud, ...state.cloudStatus };
+    const sec = $("#cloud-sec");
+    if (sec) { sec.innerHTML = cloudSection(state.overview.cloud, state.cloudStatus); bindCloudControls(sec); }
+  } catch { /* status is informational only */ }
+}
+function bindCloudControls(root) {
+  bindCloudSwitches(root);
+  const change = async (body) => {
+    try {
+      state.overview.cloud = await post("/api/cloud", body);
+      renderNav(currentPage());
+      const sec = $("#cloud-sec");
+      if (sec) { sec.innerHTML = cloudSection(state.overview.cloud, state.cloudStatus); bindCloudControls(sec); }
+    } catch (err) { toast(err.message); }
+  };
+  root.querySelectorAll("[data-cloud-provider]").forEach((b) => b.addEventListener("click", () => change({ provider: b.dataset.cloudProvider })));
+  root.querySelectorAll("[data-cloud-fallback]").forEach((b) => b.addEventListener("click", () =>
+    change({ fallback_to_api: b.getAttribute("aria-checked") !== "true" })));
 }
 const cloudSwitch = (on) => `<button type="button" class="sw" role="switch" data-cloud aria-checked="${on}" aria-label="Use cloud models"></button>`;
 function bindCloudSwitches(root) {
@@ -268,7 +319,7 @@ async function renderToday() {
       <div class="card stat"><div class="label">${icon("cards")}Cards to review</div><div class="value">${o.cards_due}</div><div class="sub">about ${Math.max(1, Math.round(o.cards_due * 0.6))} min</div></div>
       <div class="card stat"><div class="label">${icon("file")}Indexed</div><div class="value">${o.counts.files}<small>files</small></div><div class="sub">${o.counts.pages} pages · ${o.counts.chunks} passages</div></div>
       <div class="card stat"><div class="label">${icon("cloud")}Cloud models</div><div class="value">${o.cloud.enabled ? "On" : "Off"}</div>
-        <div class="sub">${o.cloud.calls} calls this month · ~$${o.cloud.spent_usd.toFixed(2)}</div></div>
+        <div class="sub">${o.cloud.provider === "api" ? "via API key" : "via Claude Code"} · ${plural(o.cloud.calls, "call")} this month</div></div>
     </div>
     <div class="grid cols-main">
       <div class="stack">
@@ -596,11 +647,7 @@ async function renderSettings() {
           : `<div class="desc">Courses appear here once files are indexed.</div>`}
       </section>
 
-      <section class="card set-sec"><div class="card-head"><h2>Cloud models</h2></div>
-        <div class="desc">When on, the Claude API is used only for handwriting transcription, syllabus parsing and long summaries, and those answers carry a cloud marker. When off, nothing leaves your PC. API calls are billed to your Anthropic API account, separately from a Claude Pro plan.</div>
-        ${row("Use cloud models", state.overview?.cloud ? `This month: ${state.overview.cloud.calls} call${state.overview.cloud.calls === 1 ? "" : "s"} · ~$${state.overview.cloud.spent_usd.toFixed(2)}` : "", cloudSwitch(!!state.overview?.cloud?.enabled), true)}
-        ${(state.overview?.cloud?.by_job || []).map((j) => row(`<span class="muted">${esc(cap(j.job_type))}</span>`, "", `<span class="small muted">${j.calls} call${j.calls === 1 ? "" : "s"} · ~$${Number(j.cost || 0).toFixed(2)}</span>`, true)).join("")}
-      </section>
+      <section class="card set-sec" id="cloud-sec">${cloudSection(state.overview?.cloud, state.cloudStatus)}      </section>
 
       <section class="card set-sec"><div class="card-head"><h2>Your settings</h2></div>
         <div class="desc">Saved in your Study Hub database, so they survive restarts and match on your phone and PC.</div>
@@ -646,7 +693,8 @@ async function renderSettings() {
     try { setSetting(JSON.parse(await f.text()), { rerender: true }); toast("Settings imported"); }
     catch { toast("That file isn't a Study Hub settings file"); }
   });
-  bindCloudSwitches(view);
+  bindCloudControls($("#cloud-sec"));
+  refreshCloudStatus();
   $("#reset").addEventListener("click", () => { settings = mergeSettings({}); setSetting({}, { rerender: true }); toast("Back to defaults"); });
 }
 function defaultCourseHex(i) {

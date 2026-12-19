@@ -41,7 +41,14 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
 - Cloud: no spending cap (Christian, 2026-12-19: he watches his own usage). One on/off switch in the
   dashboard (settings table key "cloud_enabled", overrides config cloud.enabled); every cloud job must
   check web/api.py cloud_enabled(). Usage is still logged to cloud_usage and shown as a readout.
-  Note: API calls bill to an Anthropic API account, not the Claude Pro plan.
+- Cloud provider (Christian, 2026-12-19): default "claude_code" = headless `claude -p` on his PC using his
+  Pro sign-in (no API key; counts against Pro limits). Optional "api" provider or "fallback to API" with
+  ANTHROPIC_API_KEY (billed per use, needs `pip install anthropic`). All in common/cloud.py run().
+  Claude Code call: `-p --output-format json --allowedTools Read --permission-mode dontAsk [--json-schema]`,
+  cwd = scratch copy under data/cloud_scratch (originals never passed). Not `--bare`: bare mode ignores the
+  subscription login. Without bare, his ~/.claude hooks/MCP load; scratch cwd keeps project config out.
+  Claude Code calls log $0 (covered by plan); API calls log estimated cost. Prefer the native Claude Code
+  installer (claude.exe) on Windows; an npm claude.cmd shim may mangle the --json-schema quoting.
 - Dashboard uses stdlib http.server, not FastAPI/Flask: one user on localhost, zero installs. Swap if it grows.
 - Schema v2 adds courses.code, assignments.kind/score, exams.score/location (added in place on connect).
   Grade weights are percent of the course grade; scores are percent.

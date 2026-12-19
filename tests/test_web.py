@@ -30,7 +30,8 @@ def test_overview_has_courses_deadlines_and_cloud(demo):
     assert {c["code"] for c in o["courses"]} == {"CSE 341", "MTH 306", "EE 202", "CSE 331"}
     assert o["counts"]["files"] == 9
     assert o["upcoming"] and all(d["days_left"] is not None for d in o["upcoming"])
-    assert o["cloud"]["spent_usd"] == pytest.approx(2.14)
+    assert o["cloud"]["spent_usd"] == pytest.approx(0.37)  # only API calls cost money
+    assert o["cloud"]["calls_by_provider"] == {"claude_code": 3, "api": 1}
     assert any(g["name"] == "Laplace transforms" for g in o["gaps"])  # no notes mention it
 
 
