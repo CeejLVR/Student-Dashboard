@@ -129,9 +129,13 @@ def build_demo(cfg: dict, base: Path) -> sqlite3.Connection:
             make_pdf(lib / course / name, pages)
     cfg["paths"]["data_dir"] = str(base / "data")
     cfg["ingest"]["stable_wait_s"] = 0
+    # Demo: syllabus parsing uses a canned answer and calendar sync writes a local JSON file.
+    cfg["demo"] = True
+    cfg.setdefault("calendar", {})["backend"] = "mock"
     conn = connect(cfg["paths"]["data_dir"])
     ingest_folder(conn, cfg, lib, embedder=None)
     seed(conn, datetime.now().replace(second=0, microsecond=0))
+    make_pdf(base / "Sample syllabus - CSE 365.pdf", SYLLABUS_PAGES)  # try Tracker > Import syllabus with it
     return conn
 
 
@@ -168,6 +172,11 @@ def seed(conn: sqlite3.Connection, now: datetime) -> None:
         due = now - timedelta(hours=1) if n < 6 else now + timedelta(days=3)
         conn.execute("INSERT INTO cards(topic_id, front, back, fsrs_state) VALUES (?, ?, ?, ?)",
                      (t_ids[topic], front, back, json.dumps({"due": due.isoformat()})))
+    for code, cats in CATEGORIES.items():
+        conn.executemany("INSERT INTO grade_categories(course_id, name, weight) VALUES (?, ?, ?)",
+                         [(ids[code], n, w) for n, w in cats])
+    conn.execute("UPDATE courses SET ai_policy_level = 'limited' WHERE code IN ('CSE 341', 'EE 202', 'CSE 331')")
+    conn.execute("UPDATE courses SET ai_policy_level = 'prohibited' WHERE code = 'MTH 306'")
     for days, job, provider, model, cost in CLOUD:
         when = now + timedelta(days=days)
         if when.month != now.month:  # keep the sample spend inside the current month
@@ -175,3 +184,61 @@ def seed(conn: sqlite3.Connection, now: datetime) -> None:
         conn.execute("INSERT INTO cloud_usage(at, job_type, model, provider, input_tokens, output_tokens, cost_usd) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?)", (when.isoformat(sep=" "), job, model, provider, 42000, 3100, cost))
     conn.commit()
+
+
+CATEGORIES = {
+    "CSE 341": [("Homework", 10), ("Labs", 20), ("Midterms", 40), ("Final", 30)],
+    "MTH 306": [("Problem sets", 12), ("Quizzes", 5), ("Midterm", 25), ("Final", 40)],
+}
+
+# A made-up syllabus for the demo's "Import syllabus" button, and the canned parse of it.
+SYLLABUS_PAGES = [
+    "CSE 365: Introduction to Computer Security. Spring 2027.\nGrading: Homework 30% (4 assignments), "
+    "Labs 20%, Midterm 20%, Final exam 30%.\nHomework is due at 11:59 pm on the listed date.\n"
+    "Generative AI: You may use AI tools to study and to explain concepts. You may not submit AI-generated "
+    "code or text. Disclose any use in a short note.",
+    "Schedule\nWeek 1 Threat models. Week 2 Memory safety, HW1 due. Week 3 Buffer overflows, Lab 1 due. "
+    "Week 4 Web security, HW2 due. Week 6 Midterm (in class). Week 7 Cryptography basics, HW3 due. "
+    "Week 9 Authentication, HW4 due. Final exam during finals week, location TBA.",
+]
+
+
+def demo_syllabus_runner(conn, cfg, job_type, prompt, *, schema=None, system=None, stdin_text=None, images=()):
+    """Stands in for common.cloud.run in demo mode: returns a fixed parse of SYLLABUS_PAGES."""
+    from common.cloud import CloudResult
+
+    day = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    d = lambda n, h=None: ((day + timedelta(days=n, hours=h or 0, minutes=59 if h == 23 else 0)).isoformat(
+        timespec="minutes") if h is not None else (day + timedelta(days=n)).date().isoformat())
+    parsed = {
+        "course": {"code": "CSE 365", "name": "Introduction to Computer Security", "term": "Spring 2027",
+                   "ai_policy": "AI tools may be used to study and explain concepts. No AI-generated code or text "
+                                "in submissions. Disclose any use in a short note.",
+                   "ai_policy_level": "limited", "ai_policy_page": 1},
+        "grade_categories": [{"name": "Homework", "weight": 30, "drop_lowest": 0, "page": 1},
+                             {"name": "Labs", "weight": 20, "drop_lowest": 0, "page": 1},
+                             {"name": "Midterm", "weight": 20, "drop_lowest": 0, "page": 1},
+                             {"name": "Final", "weight": 30, "drop_lowest": 0, "page": 1}],
+        "assignments": [
+            {"title": "HW1: Memory safety", "kind": "homework", "category": "Homework", "due": d(7, 23),
+             "weight": None, "description": None, "page": 2},
+            {"title": "Lab 1: Buffer overflows", "kind": "lab", "category": "Labs", "due": d(14),
+             "weight": None, "description": "Due date given without a time.", "page": 2},
+            {"title": "HW2: Web security", "kind": "homework", "category": "Homework", "due": d(21, 23),
+             "weight": None, "description": None, "page": 2},
+            {"title": "HW3: Cryptography basics", "kind": "homework", "category": "Homework", "due": d(42, 23),
+             "weight": None, "description": None, "page": 2},
+            {"title": "HW4: Authentication", "kind": "homework", "category": "Homework", "due": d(56, 23),
+             "weight": None, "description": None, "page": 2}],
+        "exams": [{"title": "Midterm", "date": d(35, 14), "duration_min": 80, "weight": 20, "category": "Midterm",
+                   "location": "In class", "topics": "Weeks 1-5", "page": 2},
+                  {"title": "Final exam", "date": None, "duration_min": None, "weight": 30, "category": "Final",
+                   "location": "TBA", "topics": "Everything", "page": 2}],
+        "topics": [{"week": 1, "name": "Threat models", "page": 2}, {"week": 2, "name": "Memory safety", "page": 2},
+                   {"week": 3, "name": "Buffer overflows", "page": 2}, {"week": 4, "name": "Web security", "page": 2},
+                   {"week": 7, "name": "Cryptography basics", "page": 2},
+                   {"week": 9, "name": "Authentication", "page": 2}],
+        "warnings": ["The final exam date is not in the syllabus (\"finals week, location TBA\").",
+                     "Only Lab 1 has a date; the other labs are not listed."],
+    }
+    return CloudResult(text="", provider="demo", model="canned demo answer", structured=parsed)

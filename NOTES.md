@@ -8,7 +8,8 @@ Local study hub for Christian (UB CompEng junior, Windows, RTX 2080 Super 8 GB):
 over all course material, then tracker, chat, Supernote, study planner, audio (plan's Build order).
 
 ## Current phase
-Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on real files.
+Phase 1 built (not yet run on real files). Phase 2 Tracker built in parallel (PR 4, tested with mock
+cloud and mock calendar; not yet run against real Google or a real syllabus).
 
 ## Dashboard (web/)
 - `python cli.py serve [--demo]` serves a local page at 127.0.0.1:8765. Stdlib http.server + plain
@@ -55,7 +56,31 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
 - "Needed on final" assumes other ungraded work scores the current average.
 - Topic coverage is computed live: keyword hits for the topic name in that course's chunks (0 = gap).
 - Times are local wall-clock (PC is America/New_York); zoneinfo avoided (Windows needs tzdata).
+  Calendar events carry timeZone America/New_York explicitly.
 - Repo was empty; an initial commit (README + .gitignore) was pushed to main so PRs have a base.
+
+## Phase 2 tracker (tracker/)
+- store.py: CRUD + validation for courses (code, term, ai_policy, ai_policy_level), grade_categories,
+  assignments, exams; needed_on_final(target). Dates: "YYYY-MM-DD" = all-day, "YYYY-MM-DDTHH:MM" = timed,
+  local America/New_York wall time, no offset.
+- syllabus.py: PDF text local (PyMuPDF, page markers) -> one cloud.run job "syllabus" with a JSON schema
+  -> syllabus_drafts row (status pending). Same file hash + course is never sent twice. Review form edits
+  the draft; apply_draft() saves in one transaction. Re-apply updates items with the same title in the
+  course (no duplicates). Undated items are unticked by default; empty weights split evenly from their
+  grade category (shown as "split" in review). Schema uses anyOf for nullables, no min/max (structured
+  outputs don't support them). Scanned PDFs (no text) are refused before any cloud call.
+- calendar_sync.py + gcal.py: one-way, app is source of truth. calendar_links (kind, item, calendar)
+  -> event_id + body hash; unchanged = no API call; a private extended property studyhub_key is looked
+  up before any insert (recovers lost links). Hand-deleted events are re-created; app deletes remove events.
+  Modes dry_run / test / real; real refused until one clean full test sync (settings key
+  calendar_test_passed). Scope calendar.app.created only (can't touch personal calendars); also refuses
+  "primary" or non-@group calendar IDs. Calendar IDs in settings key calendar_ids.
+- Events: timed assignment = 30 min block ending at due time, transparent; exam = start + duration
+  (default 120), opaque; all-day end = next day (exclusive). Sent as wall time + timeZone so Google does DST.
+- Config [calendar] in settings.toml. OAuth client at config/google_client_secret.json, token at
+  data/google_token.json (both git-ignored). Setup: docs/google-calendar-setup.md.
+- POSTs now require Content-Type application/json or application/pdf (blocks cross-site form posts).
+- Demo (`serve --demo`): canned syllabus parse (web/sample.py demo_syllabus_runner), mock calendar file.
 
 ## Open issues
 - Keyword search can rank a weak one-word match second (e.g. "load" in an EE page); embeddings should fix.
@@ -64,6 +89,9 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
 - No OCR yet: pages with no text layer are counted and skipped.
 - Files deleted from the library stay indexed until a prune command exists.
 - If the repo lives under OneDrive, set data_dir outside it in config/local.toml.
+- Google OAuth app in "Testing" status expires sign-in after 7 days; docs say publish it or re-auth.
+- Syllabus parsing untested against real Claude Code `--json-schema` output; first real run should be watched.
+- Recurring syllabus items ("quiz every Friday") are only listed when dates are written; else a warning.
 
 ## Next steps
 See STATUS.md "Next".

@@ -145,7 +145,8 @@ function toast(msg) {
 
 /* ---------- Dates */
 const DAY = 86400000;
-const parse = (s) => (s ? new Date(s) : null);
+// Date-only strings ("2027-02-03") are all-day items in local time; new Date() alone would read them as UTC.
+const parse = (s) => (s ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00` : s) : null);
 const fmtTime = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const fmtDay = (d) => d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 function relDay(d) {
@@ -269,14 +270,14 @@ function deadlineRow(d) {
   const status = d.overdue ? '<span class="chip bad">Overdue</span>'
     : d.status === "submitted" ? '<span class="chip good">Submitted</span>'
     : d.status === "graded" ? `<span class="chip good">${pct(d.score)}</span>`
-    : isExam ? `<span class="chip">${icon("clock")}${esc(fmtTime(at))}</span>` : "";
+    : isExam && !isDateOnly(d.at) ? `<span class="chip">${icon("clock")}${esc(fmtTime(at))}</span>` : "";
   const bar = !isExam && d.status !== "graded" && d.status !== "submitted"
     ? `<div class="bar" title="${Math.round((d.progress || 0) * 100)}% done"><i style="width:${(d.progress || 0) * 100}%;--cc:${cc(d.course)}"></i></div>` : "";
   return `<li class="drow">
     <div class="when ${cls}" style="--cc:${cc(d.course)}"><span>${esc(at.toLocaleDateString([], { month: "short" }))}</span><b>${at.getDate()}</b></div>
     <div style="min-width:0">
       <div class="dtitle">${esc(d.title)}</div>
-      <div class="dmeta">${courseChip(d.code, d.course)}<span>${esc(isExam ? "Exam" : cap(d.kind))}</span><span class="sep">·</span><span>${esc(relDay(at))}${isExam ? "" : ", " + esc(fmtTime(at))}</span></div>
+      <div class="dmeta">${courseChip(d.code, d.course)}<span>${esc(isExam ? "Exam" : cap(d.kind))}</span><span class="sep">·</span><span>${esc(relDay(at))}${isExam || isDateOnly(d.at) ? "" : ", " + esc(fmtTime(at))}</span></div>
     </div>
     <div class="dright">${status}${d.weight ? `<span class="weight">${d.weight}% of grade</span>` : ""}${bar}</div>
   </li>`;
@@ -416,46 +417,308 @@ function resultsHtml(data) {
 }
 
 /* ---------- Tracker */
+const isDateOnly = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+const whenText = (s) => { const d = parse(s); return isDateOnly(s) ? `${relDay(d)}, all day` : `${relDay(d)}, ${fmtTime(d)}`; };
+const POLICY = { allowed: ["good", "AI allowed"], limited: ["warn", "AI limited"], prohibited: ["bad", "No AI"], unstated: ["", "AI policy not stated"] };
+const policyChip = (lvl) => { const [cls, txt] = POLICY[lvl] || POLICY.unstated; return `<span class="chip ${cls}">${icon("shield")}${txt}</span>`; };
+const num = (v) => (v === "" || v == null ? null : Number(v));
+
+function openDialog(html, onMount) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "sheet";
+  dlg.innerHTML = html;
+  document.body.appendChild(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
+  dlg.showModal();
+  onMount?.(dlg);
+  return dlg;
+}
+const fld = (label, control, hint = "") => `<label class="fld"><span>${label}</span>${control}${hint ? `<small>${hint}</small>` : ""}</label>`;
+const dateTimeInputs = (name, value) => `<span class="dt"><input class="input" type="date" name="${name}_d" value="${esc(value ? value.slice(0, 10) : "")}">
+  <input class="input" type="time" name="${name}_t" value="${esc(value && !isDateOnly(value) ? value.slice(11, 16) : "")}" aria-label="Time (empty = all day)"></span>`;
+const readWhen = (f, name) => { const d = f[`${name}_d`].value, t = f[`${name}_t`].value; return d ? (t ? `${d}T${t}` : d) : ""; };
+const dialogHead = (title, sub = "") => `<div class="sheet-head"><div><h2>${title}</h2>${sub ? `<div class="faint small">${sub}</div>` : ""}</div><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>`;
+
+function itemDialog(data, item, defaults = {}) {
+  const editing = !!item;
+  const type = item?.type || defaults.type || "assignment";
+  const course = data.courses.find((c) => c.id === (item?.course_id || defaults.course_id)) || data.courses[0];
+  const cats = (c) => (c?.categories || []).map((x) => `<option value="${esc(x.name)}">`).join("");
+  const v = item || {};
+  openDialog(`<form method="dialog" class="sheet-body" id="item-form">
+    ${dialogHead(editing ? `Edit ${type}` : "Add to tracker", editing && v.source?.startsWith("syllabus") ? "From your syllabus" : "")}
+    ${editing ? "" : `<div class="seg" role="group" id="type-seg"><button type="button" data-type="assignment" aria-pressed="${type === "assignment"}">Assignment</button><button type="button" data-type="exam" aria-pressed="${type === "exam"}">Exam</button></div>`}
+    <div class="grid2">
+      ${fld("Course", `<select class="input" name="course_id" ${editing ? "disabled" : ""}>${data.courses.map((c) => `<option value="${c.id}" ${c.id === course?.id ? "selected" : ""}>${esc(c.code)} · ${esc(c.name)}</option>`).join("")}</select>`)}
+      <div data-only="assignment">${fld("Kind", `<select class="input" name="kind">${data.kinds.map((k) => `<option value="${k}" ${k === (v.kind || "homework") ? "selected" : ""}>${cap(k)}</option>`).join("")}</select>`)}</div>
+      <div data-only="exam">${fld("Length (minutes)", `<input class="input" type="number" min="5" max="600" name="duration_min" value="${esc(v.duration_min ?? "")}" placeholder="120">`)}</div>
+    </div>
+    ${fld("Title", `<input class="input" name="title" required maxlength="200" value="${esc(v.title || "")}">`)}
+    ${fld("Due", dateTimeInputs("at", v.at), "Leave the time empty for an all-day item. Times are Eastern (America/New_York).")}
+    <div class="grid3">
+      ${fld("Weight (% of grade)", `<input class="input" type="number" step="0.01" min="0" max="100" name="weight" value="${esc(v.weight ?? "")}">`)}
+      ${fld("Category", `<input class="input" name="category" list="cat-list" maxlength="80" value="${esc(v.category || "")}"><datalist id="cat-list">${cats(course)}</datalist>`)}
+      ${fld("Score (%)", `<input class="input" type="number" step="0.1" min="0" name="score" value="${esc(v.score ?? "")}">`)}
+    </div>
+    <div data-only="assignment">${fld("Status", `<select class="input" name="status">${data.statuses.map((s) => `<option value="${s}" ${s === (v.status || "todo") ? "selected" : ""}>${cap(s)}</option>`).join("")}</select>`)}</div>
+    <div data-only="exam" class="grid2">${fld("Location", `<input class="input" name="location" maxlength="200" value="${esc(v.location || "")}">`)}${fld("Topics", `<input class="input" name="topics" maxlength="2000" value="${esc(type === "exam" ? v.description || "" : "")}">`)}</div>
+    <div data-only="assignment">${fld("Notes", `<textarea class="input" name="description" rows="2" maxlength="4000">${esc(type === "assignment" ? v.description || "" : "")}</textarea>`)}</div>
+    <div class="sheet-foot">${editing ? `<button type="button" class="btn danger" id="del">Delete</button>` : ""}<span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="save">${editing ? "Save" : "Add"}</button></div>
+  </form>`, (dlg) => {
+    const f = $("#item-form", dlg);
+    let kind = type;
+    const show = () => dlg.querySelectorAll("[data-only]").forEach((el) => { el.hidden = el.dataset.only !== kind; });
+    show();
+    $("#type-seg", dlg)?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-type]"); if (!b) return;
+      kind = b.dataset.type; show();
+      dlg.querySelectorAll("#type-seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    });
+    f.course_id.addEventListener("change", () => { $("#cat-list", dlg).innerHTML = cats(data.courses.find((c) => c.id === +f.course_id.value)); });
+    $("#del", dlg)?.addEventListener("click", async () => {
+      try { await post(`/api/${kind}s/${item.id}`, { delete: true }); dlg.close(); toast("Deleted. The calendar event goes on the next sync."); route(); }
+      catch (err) { toast(err.message); }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const when = readWhen(f, "at");
+      const body = { title: f.title.value, weight: num(f.weight.value), score: num(f.score.value), category: f.category.value };
+      body[kind === "assignment" ? "due_at" : "exam_at"] = when;
+      if (kind === "assignment") Object.assign(body, { kind: f.kind.value, status: f.status.value, description: f.description.value });
+      else Object.assign(body, { location: f.location.value, topics: f.topics.value, duration_min: num(f.duration_min.value) });
+      if (!editing) body.course_id = +f.course_id.value;
+      try { await post(editing ? `/api/${kind}s/${item.id}` : `/api/${kind}s`, body); dlg.close(); toast("Saved"); route(); }
+      catch (err) { toast(err.message); }
+    });
+  });
+}
+
+function courseDialog(course) {
+  const c = course || { categories: [], ai_policy_level: "unstated" };
+  const catRow = (x = {}) => `<div class="cat-row"><input class="input" data-k="name" placeholder="Homework" value="${esc(x.name || "")}"><input class="input" data-k="weight" type="number" step="0.01" min="0" max="100" placeholder="%" value="${esc(x.weight ?? "")}"><button type="button" class="icon-btn" data-rm aria-label="Remove">✕</button></div>`;
+  openDialog(`<form method="dialog" class="sheet-body" id="course-form">
+    ${dialogHead(course ? `Edit ${esc(c.code)}` : "New course")}
+    ${course ? "" : fld("Name", `<input class="input" name="name" required maxlength="200" placeholder="CSE 365 Introduction to Computer Security">`, "Use the same name as the course's folder so search and the tracker line up.")}
+    <div class="grid2">${fld("Code", `<input class="input" name="code" maxlength="30" value="${esc(c.code || "")}" placeholder="CSE 365">`)}${fld("Term", `<input class="input" name="term" maxlength="60" value="${esc(c.term || "")}" placeholder="Spring 2027">`)}</div>
+    ${fld("AI-use policy", `<select class="input" name="ai_policy_level">${Object.entries(POLICY).map(([k, [, t]]) => `<option value="${k}" ${k === c.ai_policy_level ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+    ${fld("Policy wording", `<textarea class="input" name="ai_policy" rows="3" maxlength="4000">${esc(c.ai_policy || "")}</textarea>`, "Shown on the Tracker and, from Phase 3, in chat for this course.")}
+    <div class="fld"><span>Grade categories</span><div id="cats">${(c.categories.length ? c.categories : [{}]).map(catRow).join("")}</div>
+      <button type="button" class="btn small" id="add-cat">Add category</button><small id="cat-sum"></small></div>
+    <div class="sheet-foot"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div>
+  </form>`, (dlg) => {
+    const f = $("#course-form", dlg);
+    const sum = () => { const t = [...dlg.querySelectorAll('[data-k="weight"]')].reduce((a, i) => a + (+i.value || 0), 0); $("#cat-sum", dlg).textContent = `Total ${Math.round(t * 100) / 100}%${t > 100 ? " (over 100)" : ""}`; };
+    sum();
+    $("#cats", dlg).addEventListener("input", sum);
+    $("#cats", dlg).addEventListener("click", (e) => { if (e.target.closest("[data-rm]")) { e.target.closest(".cat-row").remove(); sum(); } });
+    $("#add-cat", dlg).addEventListener("click", () => $("#cats", dlg).insertAdjacentHTML("beforeend", catRow()));
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const categories = [...dlg.querySelectorAll(".cat-row")].map((r) => ({ name: $('[data-k="name"]', r).value.trim(), weight: num($('[data-k="weight"]', r).value) })).filter((x) => x.name);
+      const body = { code: f.code.value, term: f.term.value, ai_policy_level: f.ai_policy_level.value, ai_policy: f.ai_policy.value, categories };
+      if (!course) body.name = f.name.value;
+      try { await post(course ? `/api/courses/${c.id}` : "/api/courses", body); dlg.close(); toast("Saved"); route(); }
+      catch (err) { toast(err.message); }
+    });
+  });
+}
+
+function syllabusDialog(data) {
+  openDialog(`<form method="dialog" class="sheet-body" id="syl-form">
+    ${dialogHead("Import a syllabus", "Claude reads it once. You review everything before it's saved.")}
+    ${fld("Course", `<select class="input" name="course"><option value="">New course…</option>${data.courses.map((c) => `<option value="${esc(c.name)}">${esc(c.code)} · ${esc(c.name)}</option>`).join("")}</select>`)}
+    <div id="new-name">${fld("New course name", `<input class="input" name="newname" maxlength="200" placeholder="CSE 365 Introduction to Computer Security">`)}</div>
+    ${fld("Syllabus PDF", `<input class="input file" type="file" name="pdf" accept="application/pdf,.pdf" required>`)}
+    <div class="notice info">${icon("cloud")}<div>Only the syllabus text is sent, using your cloud setting (Claude Code on your plan by default). The same file is never sent twice.</div></div>
+    <div class="sheet-foot"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="go">Read syllabus</button></div>
+  </form>`, (dlg) => {
+    const f = $("#syl-form", dlg);
+    if (data.courses.length) f.course.value = data.courses[0].name;
+    const toggle = () => { $("#new-name", dlg).hidden = !!f.course.value; };
+    toggle(); f.course.addEventListener("change", toggle);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const course = f.course.value || f.newname.value.trim();
+      const file = f.pdf.files[0];
+      if (!course || !file) return toast("Pick a course and a PDF");
+      const go = $("#go", dlg);
+      go.disabled = true; go.textContent = "Reading… (up to a minute)";
+      try {
+        const draft = await api(`/api/syllabus/parse?course=${encodeURIComponent(course)}&name=${encodeURIComponent(file.name)}`,
+          { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file });
+        dlg.close();
+        reviewDialog(draft, data);
+      } catch (err) { toast(err.message); go.disabled = false; go.textContent = "Read syllabus"; }
+    });
+  });
+}
+
+function reviewDialog(row, data) {
+  const d = row.draft, c = d.course || {};
+  const kinds = data.kinds;
+  const pg = (p) => (p ? `<span class="pg" title="Page in the syllabus">p.${p}</span>` : "");
+  const inc = (sec, i, on) => `<input type="checkbox" data-sec="${sec}" data-i="${i}" data-k="include" ${on ? "checked" : ""} aria-label="Include">`;
+  const inp = (sec, i, k, v, attrs = "") => `<input class="input" data-sec="${sec}" data-i="${i}" data-k="${k}" value="${esc(v ?? "")}" ${attrs}>`;
+  const dt = (sec, i, k, v) => `<span class="dt"><input class="input" type="date" data-sec="${sec}" data-i="${i}" data-k="${k}" data-part="d" value="${esc(v ? v.slice(0, 10) : "")}"><input class="input" type="time" data-sec="${sec}" data-i="${i}" data-k="${k}" data-part="t" value="${esc(v && !isDateOnly(v) ? v.slice(11, 16) : "")}"></span>`;
+  const w = (sec, i, x) => inp(sec, i, "weight", x.weight, `type="number" step="0.01" min="0" max="100" ${x.weight_from_category ? 'title="Split evenly from its category"' : ""}`) + (x.weight_from_category ? '<small class="faint">split</small>' : "");
+  openDialog(`<form method="dialog" class="sheet-body review" id="rev-form">
+    ${dialogHead(`Review: ${esc(row.course_name)}`, `${esc(row.file_name || "")} · read by ${esc(row.provider === "claude_code" ? "Claude Code" : row.provider || "")}${row.model ? ` (${esc(row.model)})` : ""}${row.cached ? " · already read before, no new cloud call" : ""}`)}
+    <div class="notice">${icon("info")}<div>Check every date against the syllabus (page numbers on the right). Untick anything you don't want. Nothing is saved until you press <b>Save to tracker</b>.</div></div>
+    ${(d.warnings || []).length ? `<div class="notice policy">${icon("alert")}<div><b>Check these:</b><ul>${d.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>` : ""}
+    <h3>Course</h3>
+    <div class="grid3">${fld("Code", inp("course", 0, "code", c.code))}${fld("Term", inp("course", 0, "term", c.term))}
+      ${fld("AI-use policy", `<select class="input" data-sec="course" data-i="0" data-k="ai_policy_level">${Object.entries(POLICY).map(([k, [, t]]) => `<option value="${k}" ${k === c.ai_policy_level ? "selected" : ""}>${t}</option>`).join("")}</select>`)}</div>
+    ${fld(`Policy wording ${pg(c.ai_policy_page)}`, `<textarea class="input" rows="2" data-sec="course" data-i="0" data-k="ai_policy">${esc(c.ai_policy || "")}</textarea>`)}
+    <h3>Grade weights</h3>
+    <table class="rv"><thead><tr><th>Category</th><th>Weight %</th><th></th></tr></thead><tbody>${d.grade_categories.map((x, i) => `<tr><td>${inp("grade_categories", i, "name", x.name)}</td><td class="n">${inp("grade_categories", i, "weight", x.weight, 'type="number" step="0.01"')}</td><td>${pg(x.page)}</td></tr>`).join("")}</tbody></table>
+    <h3>Assignments <span class="faint small">${d.assignments.length}</span></h3>
+    <div class="rv-wrap"><table class="rv"><thead><tr><th></th><th>Title</th><th>Kind</th><th>Category</th><th>Due</th><th>Weight %</th><th></th></tr></thead><tbody>${d.assignments.map((x, i) => `<tr class="${x.include ? "" : "off"}"><td>${inc("assignments", i, x.include)}</td><td>${inp("assignments", i, "title", x.title)}</td>
+      <td><select class="input" data-sec="assignments" data-i="${i}" data-k="kind">${kinds.map((k) => `<option ${k === x.kind ? "selected" : ""}>${k}</option>`).join("")}</select></td>
+      <td>${inp("assignments", i, "category", x.category)}</td><td>${dt("assignments", i, "due", x.due)}</td><td class="n">${w("assignments", i, x)}</td><td>${pg(x.page)}</td></tr>`).join("")}</tbody></table></div>
+    <h3>Exams <span class="faint small">${d.exams.length}</span></h3>
+    <div class="rv-wrap"><table class="rv"><thead><tr><th></th><th>Title</th><th>Date</th><th>Weight %</th><th>Location</th><th></th></tr></thead><tbody>${d.exams.map((x, i) => `<tr class="${x.include ? "" : "off"}"><td>${inc("exams", i, x.include)}</td><td>${inp("exams", i, "title", x.title)}</td>
+      <td>${dt("exams", i, "date", x.date)}</td><td class="n">${w("exams", i, x)}</td><td>${inp("exams", i, "location", x.location)}</td><td>${pg(x.page)}</td></tr>`).join("")}</tbody></table></div>
+    <h3>Weekly topics <span class="faint small">${d.topics.length}</span></h3>
+    <div class="rv-topics">${d.topics.map((x, i) => `<label class="tp">${inc("topics", i, x.include)}<span class="faint">W${esc(x.week ?? "?")}</span>${esc(x.name)}</label>`).join("")}</div>
+    <div class="sheet-foot"><button type="button" class="btn danger" id="discard">Discard</button><span class="spacer"></span><button type="button" class="btn" data-close>Later</button><button class="btn primary" id="apply">Save to tracker</button></div>
+  </form>`, (dlg) => {
+    dlg.classList.add("wide");
+    dlg.addEventListener("change", (e) => { if (e.target.dataset.k === "include") e.target.closest("tr")?.classList.toggle("off", !e.target.checked); });
+    $("#discard", dlg).addEventListener("click", async () => {
+      try { await post(`/api/syllabus/drafts/${row.id}/discard`, {}); dlg.close(); toast("Discarded"); route(); } catch (err) { toast(err.message); }
+    });
+    $("#rev-form", dlg).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const out = JSON.parse(JSON.stringify(d));
+      out.course = out.course || {};
+      dlg.querySelectorAll("[data-sec]").forEach((el) => {
+        const { sec, i, k, part } = el.dataset;
+        const target = sec === "course" ? out.course : out[sec][+i];
+        if (k === "include") target.include = el.checked;
+        else if (part) {
+          const dv = dlg.querySelector(`[data-sec="${sec}"][data-i="${i}"][data-k="${k}"][data-part="d"]`).value;
+          const tv = dlg.querySelector(`[data-sec="${sec}"][data-i="${i}"][data-k="${k}"][data-part="t"]`).value;
+          target[k] = dv ? (tv ? `${dv}T${tv}` : dv) : null;
+        } else if (k === "weight") { target.weight = num(el.value); delete target.weight_from_category; }
+        else target[k] = el.value.trim() || null;
+      });
+      try {
+        const r = await post(`/api/syllabus/drafts/${row.id}/apply`, { draft: out });
+        dlg.close();
+        toast(`Saved: ${r.assignments_added + r.assignments_updated} assignments, ${r.exams_added + r.exams_updated} exams, ${r.topics_added} topics`);
+        route();
+      } catch (err) { toast(err.message); }
+    });
+  });
+}
+
+function calendarCard(cal, last) {
+  const ids = cal.calendar_ids || {};
+  const testOk = !!cal.test_passed;
+  const res = last ? `<div class="cal-res">
+      <div><b>${last.mode === "dry_run" ? "Preview" : last.mode === "test" ? "Test calendar" : esc(last.calendar_name)}:</b>
+      ${last.created} ${last.mode === "dry_run" ? "to add" : "added"}, ${last.updated} ${last.mode === "dry_run" ? "to update" : "updated"}, ${last.deleted} ${last.mode === "dry_run" ? "to remove" : "removed"}, ${last.unchanged} unchanged${last.recovered ? `, ${last.recovered} re-linked` : ""}${last.calendar_created ? ` · ${last.mode === "dry_run" ? "will create" : "created"} the “${esc(last.calendar_name)}” calendar` : ""}</div>
+      ${last.actions.length ? `<ul>${last.actions.slice(0, 6).map((a) => `<li><span class="chip ${a.action === "delete" ? "bad" : a.action === "error" ? "bad" : a.action === "create" ? "good" : ""}">${esc(a.action)}</span> ${esc(a.title)}${a.when ? ` <span class="faint">${esc(whenText(a.when))}</span>` : ""}</li>`).join("")}${last.actions.length > 6 ? `<li class="faint">and ${last.actions.length - 6} more</li>` : ""}</ul>` : ""}
+      ${last.errors.length ? `<div class="notice policy">${icon("alert")}<div>${last.errors.slice(0, 3).map(esc).join("<br>")}</div></div>` : ""}
+    </div>` : "";
+  return `<section class="card cal-card" id="cal-card">
+    <div class="cal-top"><div class="cal-info"><div class="row"><h2>Google Calendar</h2>
+      <span class="chip ${cal.connected ? "good" : "warn"}">${cal.connected ? (cal.backend === "mock" ? "Mock calendar" : "Connected") : "Not connected"}</span></div>
+      <div class="faint small">${esc(cal.message || "")} One-way: the app writes the “${esc(cal.calendar_name)}” calendar, Notion Calendar shows it. ${cal.last_sync ? `Last sync ${esc(relDay(parse(cal.last_sync.at)))} ${esc(fmtTime(parse(cal.last_sync.at)))}.` : ""}</div></div>
+      <div class="cal-btns">
+        <button class="btn small" data-sync="dry_run">Preview changes</button>
+        <button class="btn small" data-sync="test" ${cal.connected ? "" : "disabled"}>Sync to test calendar</button>
+        <button class="btn small primary" data-sync="real" ${cal.connected && testOk ? "" : "disabled"} title="${testOk ? "" : "Unlocks after one clean test sync"}">Sync to ${esc(cal.calendar_name)}</button>
+      </div></div>
+    ${!testOk ? `<div class="faint small">${icon("info")} The ${esc(cal.calendar_name)} calendar unlocks after one clean sync to “${esc(cal.test_calendar_name)}”, which you can delete afterwards.</div>` : ""}
+    ${res}
+  </section>`;
+}
+
 async function renderTracker(params) {
   await loadOverview();
   renderNav("tracker");
-  const data = await api("/api/tracker");
+  const [data, cal] = await Promise.all([api("/api/tracker"), api("/api/calendar").catch((e) => ({ connected: false, message: e.message, calendar_name: "School" }))]);
   const filter = params.get("course") || "";
   const shown = data.courses.filter((c) => !filter || c.name === filter);
+  const fc = filter ? data.courses.find((c) => c.name === filter) : null;
   const now = new Date();
   // Open and upcoming work first (soonest at top), then finished work (most recent first).
   const isOpen = (d) => parse(d.at) >= now || d.status === "todo" || d.status === "in_progress";
-  const all = shown.flatMap((c) => c.items);
+  const all = shown.flatMap((c) => c.items).filter((d) => d.at);
   const items = [...all.filter(isOpen).sort((a, b) => a.at.localeCompare(b.at)),
                  ...all.filter((d) => !isOpen(d)).sort((a, b) => b.at.localeCompare(a.at))];
+  const byKey = new Map(all.map((d) => [`${d.type}-${d.id}`, d]));
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Tracker</div><h1>Deadlines and grades</h1></div>
-      <span class="chip">${icon("today")}Calendar sync arrives in Phase 2</span></div>
+      <div class="head-btns"><button class="btn" id="import">${icon("file")}Import syllabus</button><button class="btn primary" id="add">+ Add</button></div></div>
+    ${data.drafts.map((x) => `<div class="notice info" style="margin-bottom:10px">${icon("file")}<div><b>${esc(x.course_name)}</b>: a parsed syllabus is waiting for your review. <a href="#" data-draft="${x.id}">Review it</a></div></div>`).join("")}
     <div class="grade-cards">${data.courses.map((c) => {
       const g = c.grade;
-      return `<div class="card grade-card" style="--cc:${cc(c.name)}"><div class="row">${courseChip(c.code, c.name)}<span class="spacer"></span><span class="faint small">${g.graded_weight}% graded</span></div>
-        <div class="big">${g.current == null ? "–" : pct(g.current)}</div>
-        ${g.final ? Object.entries(g.final.needed).map(([t, n]) => `<div class="need-row"><span>For ${t}% overall</span><b>${n > 100 ? "out of reach" : n <= 0 ? "already safe" : `${n}% on final`}</b></div>`).join("") : `<div class="need-row"><span>No grades yet</span></div>`}
+      return `<div class="card grade-card" style="--cc:${cc(c.name)}"><div class="row">${courseChip(c.code, c.name)}<span class="spacer"></span><button class="icon-btn sm" data-edit-course="${c.id}" aria-label="Edit ${esc(c.code)}">${icon("settings")}</button></div>
+        <div class="big">${g.current == null ? "–" : pct(g.current)} <small class="faint small">${g.graded_weight}% graded</small></div>
+        ${g.final ? `<form class="calc" data-calc="${c.id}"><span>Need on final for</span><input type="number" min="0" max="100" step="1" value="90" aria-label="Target course grade">%<b data-out></b></form>` : `<div class="need-row"><span>${g.current == null ? "No grades yet" : "No final exam listed"}</span></div>`}
+        <div class="pol">${policyChip(c.ai_policy_level)}</div>
       </div>`; }).join("")}</div>
+    ${calendarCard(cal, state.lastSync)}
     <div class="tabs" id="tabs"><button class="chip" data-course="" aria-pressed="${!filter}">All</button>
-      ${data.courses.map((c) => `<button class="chip" data-course="${esc(c.name)}" aria-pressed="${filter === c.name}"><span class="dot" style="--cc:${cc(c.name)}"></span>${esc(c.code)}</button>`).join("")}</div>
-    ${shown.filter((c) => filter && c.ai_policy).map((c) => `<div class="notice policy" style="margin-bottom:10px">${icon("shield")}<div><b>${esc(c.code)} AI policy:</b> ${esc(c.ai_policy)}</div></div>`).join("")}
+      ${data.courses.map((c) => `<button class="chip" data-course="${esc(c.name)}" aria-pressed="${filter === c.name}"><span class="dot" style="--cc:${cc(c.name)}"></span>${esc(c.code)}</button>`).join("")}
+      <button class="chip" id="new-course">+ Course</button></div>
+    ${fc && fc.ai_policy ? `<div class="notice policy" style="margin-bottom:10px">${icon("shield")}<div><b>${esc(fc.code)} AI policy:</b> ${esc(fc.ai_policy)}</div></div>` : ""}
+    ${fc && fc.categories.length ? `<div class="cats-line faint small">Grading: ${fc.categories.map((x) => `${esc(x.name)} ${x.weight}%`).join(" · ")}</div>` : ""}
     <section class="card" style="margin-top:12px;overflow:hidden">
-      <table class="trk"><thead><tr><th>Item</th><th>Course</th><th>Due</th><th class="c-weight">Weight</th><th>Status</th><th class="c-score">Score</th></tr></thead>
+      ${items.length ? `<table class="trk"><thead><tr><th>Item</th><th>Course</th><th>Due</th><th class="c-weight">Weight</th><th>Status</th><th class="c-score">Score</th></tr></thead>
       <tbody>${items.map((d) => {
-        const at = parse(d.at);
-        const past = at < now && d.status !== "todo" && d.status !== "in_progress";
+        const past = parse(d.at) < now && d.status !== "todo" && d.status !== "in_progress";
         const statusCell = d.type === "exam" ? `<span class="chip" style="--cc:${cc(d.course)}">Exam${d.location ? " · " + esc(d.location) : ""}</span>`
           : `<select data-id="${d.id}" aria-label="Status">${data.statuses.map((s) => `<option value="${s}" ${s === d.status ? "selected" : ""}>${cap(s)}</option>`).join("")}</select>${d.overdue ? ' <span class="chip bad">Overdue</span>' : ""}`;
         return `<tr class="${past ? "past" : ""}">
-          <td class="c-title"><div class="t">${esc(d.title)}</div><div class="faint small">${esc(d.type === "exam" ? (d.description || "") : cap(d.kind))}</div></td>
+          <td class="c-title"><button class="t linkish" data-item="${d.type}-${d.id}">${esc(d.title)}</button><div class="faint small">${esc(d.type === "exam" ? (d.description || "") : cap(d.kind))}${d.category && !d.category.toLowerCase().startsWith((d.kind || "").slice(0, 3)) ? ` · ${esc(d.category)}` : ""}${d.calendar_event_id ? ` · ${icon("today")}` : ""}</div></td>
           <td>${courseChip(d.code, d.course)}</td>
-          <td><span class="small">${esc(relDay(at))}, ${esc(fmtTime(at))}</span></td>
+          <td><span class="small">${esc(whenText(d.at))}</span></td>
           <td class="c-weight">${d.weight ? d.weight + "%" : "–"}</td>
           <td>${statusCell}</td>
-          <td class="c-score">${pct(d.score)}</td></tr>`; }).join("")}</tbody></table>
+          <td class="c-score">${pct(d.score)}</td></tr>`; }).join("")}</tbody></table>`
+        : `<div class="empty">${icon("tracker")}<div>Nothing here yet. Import a syllabus or add an item.</div></div>`}
     </section>`;
-  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-course]"); if (b) location.hash = `#/tracker${b.dataset.course ? `?course=${encodeURIComponent(b.dataset.course)}` : ""}`; });
+  $("#tabs").addEventListener("click", (e) => {
+    if (e.target.closest("#new-course")) return courseDialog(null);
+    const b = e.target.closest("[data-course]"); if (b) location.hash = `#/tracker${b.dataset.course ? `?course=${encodeURIComponent(b.dataset.course)}` : ""}`;
+  });
+  $("#add").addEventListener("click", () => itemDialog(data, null, { course_id: fc?.id }));
+  $("#import").addEventListener("click", () => syllabusDialog(data));
+  view.querySelectorAll("[data-draft]").forEach((a) => a.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try { reviewDialog(await api(`/api/syllabus/drafts/${a.dataset.draft}`), data); } catch (err) { toast(err.message); }
+  }));
+  view.querySelectorAll("[data-item]").forEach((b) => b.addEventListener("click", () => itemDialog(data, byKey.get(b.dataset.item))));
+  view.querySelectorAll("[data-edit-course]").forEach((b) => b.addEventListener("click", () => courseDialog(data.courses.find((c) => c.id === +b.dataset.editCourse))));
+  view.querySelectorAll("form[data-calc]").forEach((f) => {
+    const run = async () => {
+      const out = $("[data-out]", f);
+      try {
+        const r = await api(`/api/courses/${f.dataset.calc}/needed?target=${encodeURIComponent($("input", f).value || 90)}`);
+        out.textContent = r.needed == null ? "–" : r.verdict === "already safe" ? "safe" : r.verdict === "out of reach" ? "out of reach" : `${r.needed}%`;
+        out.className = r.verdict === "out of reach" ? "bad" : r.verdict === "already safe" ? "good" : "";
+        out.title = r.needed == null ? r.reason : `Assumes your other ungraded work scores your current ${r.current}%. Final is ${r.final_weight}% of the grade.`;
+      } catch (err) { out.textContent = "–"; }
+    };
+    f.addEventListener("submit", (e) => { e.preventDefault(); run(); });
+    $("input", f).addEventListener("change", run);
+    run();
+  });
+  view.querySelectorAll("[data-sync]").forEach((b) => b.addEventListener("click", async () => {
+    const mode = b.dataset.sync;
+    b.disabled = true; const label = b.textContent; b.textContent = mode === "dry_run" ? "Checking…" : "Syncing…";
+    try {
+      state.lastSync = await post("/api/calendar/sync", { mode });
+      if (mode !== "dry_run") toast(state.lastSync.errors.length ? `${state.lastSync.errors.length} item(s) failed` : "Calendar is up to date");
+      route();
+    } catch (err) { toast(err.message); b.disabled = false; b.textContent = label; }
+  }));
   view.querySelectorAll("select[data-id]").forEach((s) => s.addEventListener("change", async () => {
     try { await post(`/api/assignments/${s.dataset.id}`, { status: s.value }); toast("Saved"); }
     catch (err) { toast(err.message); }
