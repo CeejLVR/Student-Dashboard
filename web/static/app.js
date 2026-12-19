@@ -182,15 +182,26 @@ function renderNav(active) {
     `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(k)}<span>${LABELS[k]}</span>${counts[k] ? `<span class="badge">${counts[k]}</span>` : ""}</a>`).join("");
   const cloud = state.overview?.cloud;
   if (cloud) {
-    const share = cloud.cap_usd ? Math.min(100, (cloud.spent_usd / cloud.cap_usd) * 100) : 0;
     $("#side-foot").innerHTML = `
       <div class="meter">
-        <div class="row"><span class="row" style="gap:6px">${icon("cloud")}Cloud this month</span><b>$${cloud.spent_usd.toFixed(2)}</b></div>
-        <div class="bar"><i style="width:${share}%;--cc:${share > 80 ? "var(--bad)" : "var(--accent)"}"></i></div>
-        <div class="faint">Cap $${Number(cloud.cap_usd).toFixed(2)} · handwriting, syllabus, summaries only</div>
-      </div>
-      <div class="toggle"><span class="switch ${cloud.enabled ? "off" : ""}"></span>${cloud.enabled ? "Cloud jobs allowed" : "Fully local mode"}</div>`;
+        <div class="row"><span class="row" style="gap:6px">${icon("cloud")}Cloud models</span>${cloudSwitch(cloud.enabled)}</div>
+        <div class="faint" style="margin-top:6px">${cloud.enabled ? "On for handwriting, syllabus and long summaries" : "Off: everything runs locally"}</div>
+        <div class="faint">This month: ${cloud.calls} call${cloud.calls === 1 ? "" : "s"} · ~$${cloud.spent_usd.toFixed(2)}</div>
+      </div>`;
+    bindCloudSwitches($("#side-foot"));
   }
+}
+const cloudSwitch = (on) => `<button type="button" class="sw" role="switch" data-cloud aria-checked="${on}" aria-label="Use cloud models"></button>`;
+function bindCloudSwitches(root) {
+  root.querySelectorAll("[data-cloud]").forEach((b) => b.addEventListener("click", async () => {
+    const enabled = b.getAttribute("aria-checked") !== "true";
+    try {
+      state.overview.cloud = await post("/api/cloud", { enabled });
+      toast(enabled ? "Cloud models on" : "Cloud models off: fully local");
+      renderNav(currentPage());
+      if (["today", "settings"].includes(currentPage())) setSetting({}, { rerender: true });
+    } catch (err) { toast(err.message); }
+  }));
 }
 
 async function loadOverview() {
@@ -246,7 +257,6 @@ async function renderToday() {
   const hour = now.getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const upcoming = o.upcoming.filter((d) => d.status !== "graded").slice(0, 7);
-  const cloudShare = o.cloud.cap_usd ? Math.min(100, (o.cloud.spent_usd / o.cloud.cap_usd) * 100) : 0;
   const nextExam = o.upcoming.find((d) => d.type === "exam");
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">${esc(now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</div>
@@ -257,8 +267,8 @@ async function renderToday() {
       <div class="card stat"><div class="label">${icon("tracker")}Due this week</div><div class="value">${o.due_this_week}</div><div class="sub">${o.upcoming.filter((d) => d.overdue).length} overdue</div></div>
       <div class="card stat"><div class="label">${icon("cards")}Cards to review</div><div class="value">${o.cards_due}</div><div class="sub">about ${Math.max(1, Math.round(o.cards_due * 0.6))} min</div></div>
       <div class="card stat"><div class="label">${icon("file")}Indexed</div><div class="value">${o.counts.files}<small>files</small></div><div class="sub">${o.counts.pages} pages · ${o.counts.chunks} passages</div></div>
-      <div class="card stat"><div class="label">${icon("cloud")}Cloud spend</div><div class="value">$${o.cloud.spent_usd.toFixed(2)}<small>/ $${Number(o.cloud.cap_usd).toFixed(0)}</small></div>
-        <div class="bar"><i style="width:${cloudShare}%"></i></div></div>
+      <div class="card stat"><div class="label">${icon("cloud")}Cloud models</div><div class="value">${o.cloud.enabled ? "On" : "Off"}</div>
+        <div class="sub">${o.cloud.calls} calls this month · ~$${o.cloud.spent_usd.toFixed(2)}</div></div>
     </div>
     <div class="grid cols-main">
       <div class="stack">
@@ -586,6 +596,12 @@ async function renderSettings() {
           : `<div class="desc">Courses appear here once files are indexed.</div>`}
       </section>
 
+      <section class="card set-sec"><div class="card-head"><h2>Cloud models</h2></div>
+        <div class="desc">When on, the Claude API is used only for handwriting transcription, syllabus parsing and long summaries, and those answers carry a cloud marker. When off, nothing leaves your PC. API calls are billed to your Anthropic API account, separately from a Claude Pro plan.</div>
+        ${row("Use cloud models", state.overview?.cloud ? `This month: ${state.overview.cloud.calls} call${state.overview.cloud.calls === 1 ? "" : "s"} · ~$${state.overview.cloud.spent_usd.toFixed(2)}` : "", cloudSwitch(!!state.overview?.cloud?.enabled), true)}
+        ${(state.overview?.cloud?.by_job || []).map((j) => row(`<span class="muted">${esc(cap(j.job_type))}</span>`, "", `<span class="small muted">${j.calls} call${j.calls === 1 ? "" : "s"} · ~$${Number(j.cost || 0).toFixed(2)}</span>`, true)).join("")}
+      </section>
+
       <section class="card set-sec"><div class="card-head"><h2>Your settings</h2></div>
         <div class="desc">Saved in your Study Hub database, so they survive restarts and match on your phone and PC.</div>
         <div class="set-row"><div class="row wrap">
@@ -630,6 +646,7 @@ async function renderSettings() {
     try { setSetting(JSON.parse(await f.text()), { rerender: true }); toast("Settings imported"); }
     catch { toast("That file isn't a Study Hub settings file"); }
   });
+  bindCloudSwitches(view);
   $("#reset").addEventListener("click", () => { settings = mergeSettings({}); setSetting({}, { rerender: true }); toast("Back to defaults"); });
 }
 function defaultCourseHex(i) {

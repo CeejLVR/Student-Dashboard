@@ -38,6 +38,10 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
 - Course = first sub-folder under the ingested folder, or `--course`. (Assumption: folders are per course.)
 - Item date = file modified date until a better source exists.
 - Ingest refuses a data_dir inside the source folder (derived files must not sync back).
+- Cloud: no spending cap (Christian, 2026-12-19: he watches his own usage). One on/off switch in the
+  dashboard (settings table key "cloud_enabled", overrides config cloud.enabled); every cloud job must
+  check web/api.py cloud_enabled(). Usage is still logged to cloud_usage and shown as a readout.
+  Note: API calls bill to an Anthropic API account, not the Claude Pro plan.
 - Dashboard uses stdlib http.server, not FastAPI/Flask: one user on localhost, zero installs. Swap if it grows.
 - Schema v2 adds courses.code, assignments.kind/score, exams.score/location (added in place on connect).
   Grade weights are percent of the course grade; scores are percent.

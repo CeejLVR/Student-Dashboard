@@ -143,6 +143,8 @@ def make_handler(app: App):
                     return self._json(routes[parts[0]]())
             if method == "POST":
                 body = self._body()
+                if parts == ["cloud"]:
+                    return self._json(api.set_cloud_enabled(conn, cfg, body.get("enabled")))
                 if parts == ["settings"]:
                     return self._json(api.save_settings(conn, body.get("settings")))
                 if parts == ["chat"]:

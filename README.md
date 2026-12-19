@@ -78,7 +78,7 @@ For layout-heavy PDFs or `.pptx` files: `pip install docling` (large, pulls in P
 ## Layout
 
 ```
-config/   settings.toml (models, paths, caps); local.toml is yours and git-ignored
+config/   settings.toml (models, paths, cloud switch default); local.toml is yours and git-ignored
 common/   config loader, SQLite schema, Ollama embedding client
 ingest/   parsers (PyMuPDF, Docling), chunking, plain-text export, pipeline
 ask/      search (keyword BM25 + vector, merged)

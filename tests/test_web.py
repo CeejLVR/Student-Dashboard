@@ -117,3 +117,14 @@ def test_settings_persist_and_validate(demo):
         api.save_settings(conn, ["not", "an", "object"])
     with pytest.raises(ValueError):
         api.save_settings(conn, {"x": "y" * 30_000})
+
+
+def test_cloud_switch_overrides_config_and_never_caps(demo):
+    cfg, conn, _ = demo
+    cfg["cloud"]["enabled"] = False
+    c = api.cloud(conn, cfg)
+    assert c["enabled"] is False and c["calls"] == 4 and "cap_usd" not in c
+    assert api.set_cloud_enabled(conn, cfg, True)["enabled"] is True
+    assert api.cloud_enabled(conn, cfg) is True
+    with pytest.raises(ValueError):
+        api.set_cloud_enabled(conn, cfg, "yes")

@@ -202,13 +202,32 @@ def study(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
             "cards_due": due, "cards_total": len(cards)}
 
 
+CLOUD_KEY = "cloud_enabled"
+
+
+def cloud_enabled(conn: sqlite3.Connection, cfg: dict) -> bool:
+    """The one switch every cloud job must check. Dashboard choice wins over config/settings.toml."""
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (CLOUD_KEY,)).fetchone()
+    return json.loads(row["value"]) if row else bool(cfg.get("cloud", {}).get("enabled"))
+
+
+def set_cloud_enabled(conn: sqlite3.Connection, cfg: dict, enabled) -> dict:
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be true or false")
+    conn.execute("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now')) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                 (CLOUD_KEY, json.dumps(enabled)))
+    conn.commit()
+    return cloud(conn, cfg)
+
+
 def cloud(conn: sqlite3.Connection, cfg: dict, now: datetime | None = None) -> dict:
+    """On/off state plus this month's logged usage (a readout only; nothing is capped)."""
     now = now or _now()
     month = now.strftime("%Y-%m")
     rows = conn.execute("SELECT job_type, COUNT(*) AS calls, SUM(cost_usd) AS cost FROM cloud_usage "
                         "WHERE substr(at, 1, 7) = ? GROUP BY job_type ORDER BY cost DESC", (month,)).fetchall()
-    c = cfg.get("cloud", {})
-    return {"enabled": bool(c.get("enabled")), "cap_usd": c.get("monthly_cap_usd", 0),
+    return {"enabled": cloud_enabled(conn, cfg), "calls": sum(r["calls"] for r in rows),
             "spent_usd": round(sum(r["cost"] or 0 for r in rows), 2), "by_job": [dict(r) for r in rows]}
 
 

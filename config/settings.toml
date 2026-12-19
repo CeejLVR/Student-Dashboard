@@ -32,5 +32,6 @@ min_relative_keyword_score = 0.25  # keyword hits weaker than this fraction of t
 
 [cloud]
 # Phase 2+ only. Nothing in Phase 1 calls a cloud model.
+# Default for the on/off switch. The dashboard's switch (Settings > Cloud models) overrides it and is
+# saved in the database. No spending cap: usage is logged and shown, never blocked.
 enabled = false
-monthly_cap_usd = 10.0
