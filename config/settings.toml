@@ -32,5 +32,14 @@ min_relative_keyword_score = 0.25  # keyword hits weaker than this fraction of t
 
 [cloud]
 # Phase 2+ only. Nothing in Phase 1 calls a cloud model.
+# Default for the on/off switch. The dashboard's switch (Settings > Cloud models) overrides it and is
+# saved in the database. No spending cap: usage is logged and shown, never blocked.
 enabled = false
-monthly_cap_usd = 10.0
+# Who runs cloud jobs (also switchable in Settings):
+#   "claude_code" = `claude -p` on this PC, using your Claude plan sign-in (Pro). Default.
+#   "api"         = Anthropic API key, billed per use (needs `pip install anthropic`).
+provider = "claude_code"
+fallback_to_api = false      # if Claude Code fails (signed out, usage limit), retry once on the API
+claude_code_model = ""       # empty = Claude Code's own default; or an alias such as "opus" / "sonnet"
+api_model = "claude-opus-5-5"
+timeout_s = 600

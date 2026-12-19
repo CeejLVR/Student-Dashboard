@@ -8,10 +8,27 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+# Columns added after version 1 (table, column, type). Added in place on connect, so an
+# existing database never needs rebuilding.
+ADDED_COLUMNS = [
+    ("courses", "code", "TEXT"),            # short label, e.g. "CSE 341"
+    ("assignments", "kind", "TEXT"),        # homework, lab, project, reading, quiz
+    ("assignments", "score", "REAL"),       # percent earned once graded
+    ("exams", "score", "REAL"),
+    ("exams", "location", "TEXT"),
+    ("cloud_usage", "provider", "TEXT"),      # claude_code (plan) or api (billed per use)
+]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS settings (           -- dashboard preferences (theme, layout, tabs) as JSON
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 CREATE TABLE IF NOT EXISTS courses (
     id            INTEGER PRIMARY KEY,
@@ -134,8 +151,12 @@ def connect(data_dir: str | Path) -> sqlite3.Connection:
         conn.executescript(FTS_SCHEMA)
     except sqlite3.OperationalError:
         pass  # SQLite built without FTS5: search falls back to a plain scan
+    for table, column, ctype in ADDED_COLUMNS:
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
     conn.execute(
-        "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
+        "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
     )
     conn.commit()
     return conn

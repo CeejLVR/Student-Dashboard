@@ -6,6 +6,7 @@
   python cli.py embed                        add embeddings to chunks that lack them
   python cli.py search "what is a load-use hazard" [--course "CSE 341"] [--json]
   python cli.py demo                         build sample PDFs and run a search, no setup needed
+  python cli.py serve [--demo] [--open]      local dashboard at http://127.0.0.1:8765
 """
 from __future__ import annotations
 
@@ -96,6 +97,18 @@ def cmd_demo(conn, cfg, args) -> None:
         print_results(*search(demo_conn, cfg, q, k=2), as_json=False)
 
 
+def cmd_serve(conn, cfg, args) -> None:
+    from web.server import serve
+
+    if args.demo:
+        from web.sample import build_demo
+
+        base = Path(cfg["paths"]["data_dir"]).parent / "demo"
+        build_demo(cfg, base).close()  # sets cfg data_dir to the demo database
+        print(f"Demo semester built in {base} (your real database is untouched).")
+    serve(cfg, host=args.host, port=args.port, open_browser=args.open)
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Study Hub: local course-material search")
     p.add_argument("--config", type=Path, help="settings file (default config/settings.toml)")
@@ -115,6 +128,11 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--mode", choices=["auto", "keyword", "vector", "hybrid"])
     s.add_argument("--json", action="store_true")
     sub.add_parser("demo")
+    s = sub.add_parser("serve", help="run the local web dashboard")
+    s.add_argument("--demo", action="store_true", help="use a sample semester instead of your database")
+    s.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from your phone on home Wi-Fi")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--open", action="store_true", help="open the browser")
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles/pipes default to cp1252
@@ -122,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     cfg = load_config(args.config)
     conn = connect(cfg["paths"]["data_dir"])
     {"status": cmd_status, "ingest": cmd_ingest, "embed": cmd_embed,
-     "search": cmd_search, "demo": cmd_demo}[args.cmd](conn, cfg, args)
+     "search": cmd_search, "demo": cmd_demo, "serve": cmd_serve}[args.cmd](conn, cfg, args)
 
 
 if __name__ == "__main__":

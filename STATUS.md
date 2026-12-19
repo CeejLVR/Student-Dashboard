@@ -11,6 +11,12 @@ Updated 2026-12-19.
 | 5. Study | Not started (tables exist) |
 | 6. Audio | Not started (chunks have ts_start/ts_end) |
 
+## Dashboard (front end)
+
+Done: local web dashboard (`python cli.py serve`), Today / Search / Tracker / Chat / Study / Library
+pages, phone layout, demo semester, 7 API and HTTP tests. Tracker, chat and study panels read the
+plan's tables; their real logic (syllabus parsing, calendar sync, LLM chat, FSRS) is still per phase.
+
 ## Phase 1 detail
 
 Done:

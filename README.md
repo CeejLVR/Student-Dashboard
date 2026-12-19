@@ -24,8 +24,22 @@ pip install -r requirements.txt
 
 ```powershell
 python cli.py demo        # builds 5 sample PDFs in .\demo, indexes them, runs 3 searches
-python -m pytest -q       # 11 tests
+python -m pytest -q       # 18 tests
 ```
+
+### Open the dashboard
+
+```powershell
+python cli.py serve --demo --open   # sample semester (4 courses), real database untouched
+python cli.py serve --open          # your own database at http://127.0.0.1:8765
+```
+
+Pages: Today, Search (cited results with page thumbnails, opens the PDF at the page), Tracker
+(deadlines, status, grade and "needed on final"), Chat (preview: sources only until Phase 3),
+Study (flashcards, syllabus coverage gaps, today's plan) and Library (what is indexed, Ollama status).
+To look at it from your phone on home Wi-Fi: `python cli.py serve --host 0.0.0.0`, then open
+`http://<PC's IP>:8765`. There is no login, so only do this on a network you trust.
+Screenshots: [docs/screenshots](docs/screenshots).
 
 ### Index your own files
 
@@ -64,7 +78,7 @@ For layout-heavy PDFs or `.pptx` files: `pip install docling` (large, pulls in P
 ## Layout
 
 ```
-config/   settings.toml (models, paths, caps); local.toml is yours and git-ignored
+config/   settings.toml (models, paths, cloud switch default); local.toml is yours and git-ignored
 common/   config loader, SQLite schema, Ollama embedding client
 ingest/   parsers (PyMuPDF, Docling), chunking, plain-text export, pipeline
 ask/      search (keyword BM25 + vector, merged)
