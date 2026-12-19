@@ -7,6 +7,10 @@
   python cli.py search "what is a load-use hazard" [--course "CSE 341"] [--json]
   python cli.py demo                         build sample PDFs and run a search, no setup needed
   python cli.py serve [--demo] [--open]      local dashboard at http://127.0.0.1:8765
+  python cli.py syllabus syllabus.pdf --course "CSE 365 Computer Security"   parse into a draft for review
+  python cli.py syllabus --apply 3 [--file reviewed.json]                   save a reviewed draft
+  python cli.py calendar auth                one-time Google sign-in (opens the browser)
+  python cli.py calendar sync --dry-run | --test | --real
 """
 from __future__ import annotations
 
@@ -109,6 +113,60 @@ def cmd_serve(conn, cfg, args) -> None:
     serve(cfg, host=args.host, port=args.port, open_browser=args.open)
 
 
+def cmd_syllabus(conn, cfg, args) -> None:
+    from common.cloud import CloudDisabled, CloudError
+    from tracker import syllabus
+
+    if args.apply:
+        reviewed = json.loads(Path(args.file).read_text(encoding="utf-8")) if args.file else None
+        print(json.dumps(syllabus.apply_draft(conn, args.apply, reviewed), indent=2))
+        return
+    if not args.pdf or not args.course:
+        sys.exit("Give a syllabus PDF and --course, or --apply <draft id>")
+    try:
+        d = syllabus.parse_syllabus(conn, cfg, Path(args.pdf), args.course, force=args.force)
+    except (CloudDisabled, CloudError, ValueError) as e:
+        sys.exit(str(e))
+    out = Path(cfg["paths"]["data_dir"]) / "syllabus_drafts" / f"draft-{d['id']}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(d["draft"], indent=2), encoding="utf-8")
+    x = d["draft"]
+    print(f"Draft {d['id']}{' (cached, no new cloud call)' if d.get('cached') else ''}: "
+          f"{len(x['assignments'])} assignments, {len(x['exams'])} exams, {len(x['topics'])} topics, "
+          f"{len(x['grade_categories'])} grade categories. AI policy: {x['course'].get('ai_policy_level')}.")
+    for w in x["warnings"]:
+        print(f"  ! {w}")
+    print(f"Nothing is saved yet. Review it on the dashboard's Tracker page, or edit {out}\n"
+          f"and run: python cli.py syllabus --apply {d['id']} --file \"{out}\"")
+
+
+def cmd_calendar(conn, cfg, args) -> None:
+    from tracker import calendar_sync
+
+    if args.action == "auth":
+        from tracker import gcal
+
+        try:
+            print(f"Signed in. Token saved to {gcal.authorize(cfg)}")
+        except calendar_sync.CalendarError as e:
+            sys.exit(str(e))
+        return
+    if args.action == "status":
+        print(json.dumps(calendar_sync.status(conn, cfg), indent=2, default=str))
+        return
+    mode = "real" if args.real else "test" if args.test else "dry_run"
+    try:
+        r = calendar_sync.sync(conn, cfg, mode, allow_real_without_test=args.skip_test_check)
+    except calendar_sync.CalendarError as e:
+        sys.exit(str(e))
+    print(f"{mode} -> {r['calendar_name']}: {r['created']} create, {r['updated']} update, {r['deleted']} delete, "
+          f"{r['unchanged']} unchanged, {r['recovered']} re-linked, {len(r['errors'])} error(s)")
+    for a in r["actions"][:40]:
+        print(f"  {a['action']:9} {a['title']}  {a.get('when') or ''}")
+    for e in r["errors"]:
+        print(f"  ! {e}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Study Hub: local course-material search")
     p.add_argument("--config", type=Path, help="settings file (default config/settings.toml)")
@@ -133,6 +191,19 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from your phone on home Wi-Fi")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--open", action="store_true", help="open the browser")
+    s = sub.add_parser("syllabus", help="parse a syllabus PDF into a draft (cloud), or apply a reviewed draft")
+    s.add_argument("pdf", nargs="?")
+    s.add_argument("--course", help="course name (created if new)")
+    s.add_argument("--force", action="store_true", help="parse again even if this file was parsed before")
+    s.add_argument("--apply", type=int, metavar="DRAFT_ID")
+    s.add_argument("--file", help="reviewed draft JSON to apply (default: the draft as parsed)")
+    s = sub.add_parser("calendar", help="Google Calendar: auth, status, sync")
+    s.add_argument("action", choices=["auth", "status", "sync"])
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--dry-run", action="store_true", help="show what would change (default)")
+    g.add_argument("--test", action="store_true", help="sync to the throwaway test calendar")
+    g.add_argument("--real", action="store_true", help="sync to the School calendar")
+    s.add_argument("--skip-test-check", action="store_true", help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles/pipes default to cp1252
@@ -140,7 +211,8 @@ def main(argv: list[str] | None = None) -> None:
     cfg = load_config(args.config)
     conn = connect(cfg["paths"]["data_dir"])
     {"status": cmd_status, "ingest": cmd_ingest, "embed": cmd_embed,
-     "search": cmd_search, "demo": cmd_demo, "serve": cmd_serve}[args.cmd](conn, cfg, args)
+     "search": cmd_search, "demo": cmd_demo, "serve": cmd_serve, "syllabus": cmd_syllabus,
+     "calendar": cmd_calendar}[args.cmd](conn, cfg, args)
 
 
 if __name__ == "__main__":

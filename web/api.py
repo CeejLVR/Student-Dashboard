@@ -14,10 +14,12 @@ from pathlib import Path
 from ask.search import keyword_search, search, terms
 from common import cloud as cloud_mod
 from common.embed import OllamaEmbedder
+from tracker import calendar_sync, store
+from tracker import syllabus as syllabus_mod
 
 NOT_FOUND = "Nothing found in your indexed material for that question."
 GRADE_TARGETS = (90, 80)  # "score needed on the final" is shown for these course percentages
-STATUSES = ("todo", "in_progress", "submitted", "graded")
+STATUSES = store.STATUSES
 
 
 def _now() -> datetime:
@@ -55,7 +57,7 @@ def courses(conn: sqlite3.Connection) -> list[dict]:
     out = []
     for r in rows:
         out.append({"id": r["id"], "name": r["name"], "code": _course_code(r), "term": r["term"],
-                    "ai_policy": r["ai_policy"], "files": r["files"], "pages": r["pages"],
+                    "ai_policy": r["ai_policy"], "ai_policy_level": r["ai_policy_level"] or "unstated", "files": r["files"], "pages": r["pages"],
                     "grade": grade_summary(conn, r["id"])})
     return out
 
@@ -121,39 +123,74 @@ def tracker(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     out = []
     for c in courses(conn):
         a = conn.execute("""SELECT 'assignment' AS type, a.id, a.title, a.due_at AS at, a.weight, a.status,
-                            a.progress, a.kind, a.score, a.description, a.calendar_event_id, co.id AS course_id,
+                            a.progress, a.kind, a.score, a.description, a.calendar_event_id, a.category,
+                            a.source, co.id AS course_id,
                             co.name AS course, co.code
                             FROM assignments a JOIN courses co ON co.id = a.course_id
                             WHERE a.course_id = ? ORDER BY a.due_at""", (c["id"],)).fetchall()
         e = conn.execute("""SELECT 'exam' AS type, e.id, e.title, e.exam_at AS at, e.weight, NULL AS status,
                             NULL AS progress, 'exam' AS kind, e.score, e.topics AS description, e.location,
-                            e.calendar_event_id, co.id AS course_id, co.name AS course, co.code
+                            e.calendar_event_id, e.category, e.source, e.duration_min, co.id AS course_id, co.name AS course, co.code
                             FROM exams e JOIN courses co ON co.id = e.course_id
                             WHERE e.course_id = ? ORDER BY e.exam_at""", (c["id"],)).fetchall()
         items = sorted([_deadline(r, now) for r in [*a, *e]], key=lambda d: d["at"] or "")
-        out.append({**c, "items": items})
-    return {"courses": out, "statuses": STATUSES}
+        out.append({**c, "items": items, "categories": store.categories(conn, c["id"])})
+    return {"courses": out, "statuses": STATUSES, "kinds": store.KINDS, "policy_levels": store.POLICY_LEVELS,
+            "drafts": syllabus_mod.list_drafts(conn)}
 
 
 def update_assignment(conn: sqlite3.Connection, assignment_id: int, changes: dict) -> dict:
-    fields = {}
-    if "status" in changes:
-        if changes["status"] not in STATUSES:
-            raise ValueError(f"status must be one of {STATUSES}")
-        fields["status"] = changes["status"]
-    if "progress" in changes:
-        p = float(changes["progress"])
-        if not 0 <= p <= 1:
-            raise ValueError("progress must be between 0 and 1")
-        fields["progress"] = p
-    if not fields:
-        raise ValueError("nothing to change")
-    cur = conn.execute(f"UPDATE assignments SET {', '.join(k + ' = ?' for k in fields)} WHERE id = ?",
-                       [*fields.values(), assignment_id])
-    if cur.rowcount == 0:
-        raise KeyError(assignment_id)
-    conn.commit()
-    return dict(conn.execute("SELECT * FROM assignments WHERE id = ?", (assignment_id,)).fetchone())
+    return store.update_item(conn, "assignment", assignment_id, changes)
+
+
+# ---- Phase 2 tracker: add/edit/delete, grade calculator, syllabus drafts, calendar sync
+
+def save_item(conn: sqlite3.Connection, kind: str, item_id: int | None, body: dict) -> dict:
+    if kind not in store.TABLES:
+        raise KeyError(kind)
+    if body.get("delete"):
+        return store.delete_item(conn, kind, item_id)
+    if item_id is None:
+        return store.create_item(conn, kind, body)
+    return store.update_item(conn, kind, item_id, body)
+
+
+def save_course(conn: sqlite3.Connection, course_id: int | None, body: dict) -> dict:
+    return store.save_course(conn, body, course_id)
+
+
+def grade_needed(conn: sqlite3.Connection, course_id: int, target) -> dict:
+    return store.needed_on_final(conn, course_id, target)
+
+
+def syllabus_parse(conn, cfg, pdf_bytes: bytes, course: str, file_name: str, runner=None) -> dict:
+    """Save the uploaded PDF under data/syllabi (by hash) and parse it into a draft for review."""
+    import hashlib
+
+    if pdf_bytes[:4] != b"%PDF":
+        raise ValueError("that file is not a PDF")
+    folder = Path(cfg["paths"]["data_dir"]) / "syllabi"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{hashlib.sha256(pdf_bytes).hexdigest()[:16]}.pdf"
+    if not path.exists():
+        path.write_bytes(pdf_bytes)
+    try:
+        return syllabus_mod.parse_syllabus(conn, cfg, path, course, file_name=Path(file_name or "syllabus.pdf").name,
+                                           runner=runner)
+    except (cloud_mod.CloudDisabled, cloud_mod.CloudError) as e:
+        raise ValueError(str(e))
+
+
+def calendar_status(conn, cfg) -> dict:
+    return calendar_sync.status(conn, cfg)
+
+
+def calendar_run(conn, cfg, body: dict, backend=None) -> dict:
+    mode = body.get("mode", "dry_run")
+    try:
+        return calendar_sync.sync(conn, cfg, mode, backend=backend, course_id=body.get("course_id") or None)
+    except calendar_sync.CalendarError as e:
+        raise ValueError(str(e))
 
 
 def topic_coverage(conn: sqlite3.Connection, course_id: int | None = None) -> list[dict]:

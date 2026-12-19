@@ -41,6 +41,26 @@ To look at it from your phone on home Wi-Fi: `python cli.py serve --host 0.0.0.0
 `http://<PC's IP>:8765`. There is no login, so only do this on a network you trust.
 Screenshots: [docs/screenshots](docs/screenshots).
 
+### Tracker: syllabi, deadlines, grades, Google Calendar (Phase 2)
+
+On the Tracker page: **Import syllabus** reads a syllabus PDF with one cloud call (needs the cloud
+switch on) and shows every date, weight, topic and the AI-use policy for review; nothing is saved
+until you press **Save to tracker**. **+ Add** and clicking an item add, edit or delete by hand.
+Each course card has a "needed on final" calculator and an AI-policy badge (gear icon to edit).
+Calendar sync is one-way to a dedicated **School** Google calendar, with **Preview changes**, a
+throwaway test calendar, and the real one unlocked after a clean test run.
+Google setup: [docs/google-calendar-setup.md](docs/google-calendar-setup.md).
+
+```powershell
+python cli.py syllabus "CSE365 syllabus.pdf" --course "CSE 365 Computer Security"   # draft only
+python cli.py syllabus --apply 1                                                    # after review
+python cli.py calendar auth                       # once
+python cli.py calendar sync --dry-run             # or --test, then --real
+```
+
+In `serve --demo`, syllabus parsing returns a canned answer (try `demo\Sample syllabus - CSE 365.pdf`)
+and the calendar is a local mock file, so the whole flow works with no accounts.
+
 ### Index your own files
 
 Put course material in one folder per course, e.g. `Courses\CSE 341\Lecture 03.pdf`.

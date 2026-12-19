@@ -5,7 +5,7 @@ Updated 2026-12-19.
 | Phase | State |
 | --- | --- |
 | 1. Library and search | Custom pipeline built and tested on fixtures. AnythingLLM early test is a separate thread. Not yet run on real course files. |
-| 2. Tracker | Not started (tables exist) |
+| 2. Tracker | Built (PR 4): syllabus drafts + review, CRUD, grade calculator, AI policy, one-way Google Calendar sync with dry-run/test/real. Tested with mocks (15 tests). Not yet run on a real syllabus or Google account. |
 | 3. Chat | Not started |
 | 4. Supernote | Not started (transcripts table exists, with user_edited flag) |
 | 5. Study | Not started (tables exist) |
@@ -27,6 +27,11 @@ Done:
 - Plain-text export per chunk with course, source, page and `file:///...#page=N` link.
 - `cli.py search`: keyword (BM25), vector (Ollama), hybrid (reciprocal-rank fusion); says "nothing found".
 - 11 pytest tests on generated PDFs, including "originals unchanged".
+
+Phase 2 next (needs Christian):
+- Google Cloud OAuth setup (docs/google-calendar-setup.md), `python cli.py calendar auth`.
+- Import one real syllabus with the cloud switch on; check the review screen against the PDF.
+- Sync to the test calendar, check in Notion Calendar, edit an item, resync (no duplicates), then --real.
 
 Next:
 - Run `python cli.py ingest` on one real course (about five files) and check citations.

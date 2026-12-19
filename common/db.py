@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Columns added after version 1 (table, column, type). Added in place on connect, so an
 # existing database never needs rebuilding.
@@ -19,6 +19,13 @@ ADDED_COLUMNS = [
     ("exams", "score", "REAL"),
     ("exams", "location", "TEXT"),
     ("cloud_usage", "provider", "TEXT"),      # claude_code (plan) or api (billed per use)
+    # v3 (Phase 2 tracker)
+    ("courses", "ai_policy_level", "TEXT"), # allowed, limited, prohibited, unstated
+    ("assignments", "category", "TEXT"),    # grade category, e.g. "Homework"
+    ("assignments", "source", "TEXT"),      # manual or syllabus:<draft id>
+    ("exams", "duration_min", "INTEGER"),
+    ("exams", "category", "TEXT"),
+    ("exams", "source", "TEXT"),
 ]
 
 SCHEMA = """
@@ -102,6 +109,35 @@ CREATE TABLE IF NOT EXISTS study_sessions (
 CREATE TABLE IF NOT EXISTS cards (
     id INTEGER PRIMARY KEY, chunk_id INTEGER REFERENCES chunks(id) ON DELETE SET NULL,
     topic_id INTEGER REFERENCES topics(id), front TEXT NOT NULL, back TEXT NOT NULL, fsrs_state TEXT
+);
+
+CREATE TABLE IF NOT EXISTS grade_categories (   -- syllabus grading breakdown, percent of course grade
+    id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, weight REAL NOT NULL, drop_lowest INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(course_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS syllabus_drafts (    -- parsed syllabus waiting for review (never saved unreviewed)
+    id          INTEGER PRIMARY KEY,
+    course_name TEXT NOT NULL,
+    file_name   TEXT,
+    sha256      TEXT NOT NULL,                  -- cache key: the same file is never parsed twice
+    draft       TEXT NOT NULL,                  -- JSON as parsed (the review form edits a copy)
+    provider    TEXT,
+    model       TEXT,
+    status      TEXT NOT NULL DEFAULT 'pending',-- pending, applied, discarded
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    applied_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS calendar_links (     -- one row per item per calendar: prevents duplicate events
+    kind        TEXT NOT NULL,                  -- assignment or exam
+    item_id     INTEGER NOT NULL,
+    calendar_id TEXT NOT NULL,
+    event_id    TEXT NOT NULL,
+    body_hash   TEXT NOT NULL,                  -- unchanged hash = no API call
+    synced_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (kind, item_id, calendar_id)
 );
 
 CREATE TABLE IF NOT EXISTS cloud_usage (

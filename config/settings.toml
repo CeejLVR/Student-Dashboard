@@ -43,3 +43,17 @@ fallback_to_api = false      # if Claude Code fails (signed out, usage limit), r
 claude_code_model = ""       # empty = Claude Code's own default; or an alias such as "opus" / "sonnet"
 api_model = "claude-opus-5-5"
 timeout_s = 600
+
+[calendar]
+# Phase 2: one-way sync of assignments and exams to a dedicated Google calendar.
+# Setup steps: docs/google-calendar-setup.md. The app only ever writes calendars it created itself.
+backend = "google"                     # "google", or "mock" (a JSON file in the data folder, for testing)
+calendar_name = "School"               # created by the app on the first real sync; Notion Calendar shows it
+test_calendar_name = "Study Hub TEST (safe to delete)"   # throwaway calendar for test runs
+time_zone = "America/New_York"
+credentials_file = "config/google_client_secret.json"    # OAuth client from Google Cloud (git-ignored)
+token_file = ""                        # empty = <data_dir>/google_token.json (git-ignored)
+assignment_minutes = 30                # timed assignments show as a block ending at the due time
+exam_minutes = 120                     # default exam length when the syllabus gives none
+reminder_minutes = [1440]              # popup reminders for assignments (1 day before)
+exam_reminder_minutes = [10080, 1440]  # exams: 1 week and 1 day before
