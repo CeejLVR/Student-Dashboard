@@ -1,0 +1,29 @@
+# Status
+
+Updated 2026-12-19.
+
+| Phase | State |
+| --- | --- |
+| 1. Library and search | Custom pipeline built and tested on fixtures. AnythingLLM early test is a separate thread. Not yet run on real course files. |
+| 2. Tracker | Not started (tables exist) |
+| 3. Chat | Not started |
+| 4. Supernote | Not started (transcripts table exists, with user_edited flag) |
+| 5. Study | Not started (tables exist) |
+| 6. Audio | Not started (chunks have ts_start/ts_end) |
+
+## Phase 1 detail
+
+Done:
+- SQLite schema for all ten plan tables plus FTS5 keyword index (`common/db.py`).
+- PDF ingest with PyMuPDF, Docling behind `parser = "docling"` (`ingest/`).
+- SHA-256 skip of unchanged files; changed files re-chunked in place; half-synced files skipped.
+- One page per chunk boundary, so each chunk cites one page; scanned pages flagged for OCR.
+- Plain-text export per chunk with course, source, page and `file:///...#page=N` link.
+- `cli.py search`: keyword (BM25), vector (Ollama), hybrid (reciprocal-rank fusion); says "nothing found".
+- 11 pytest tests on generated PDFs, including "originals unchanged".
+
+Next:
+- Run `python cli.py ingest` on one real course (about five files) and check citations.
+- `ollama pull bge-m3`, `python cli.py embed`, and compare hybrid vs keyword results.
+- Decide whether AnythingLLM consumes `data/export` (depends on the AnythingLLM test thread).
+- OCR for scanned pages (PyMuPDF + Tesseract, or Docling) once a real scanned file shows up.
