@@ -1,0 +1,9 @@
+# Copy to config/local.toml (git-ignored) and edit. Only the keys you set here change.
+# Use single quotes for Windows paths so backslashes are kept as-is.
+
+[paths]
+library_dir = 'C:\Users\you\OneDrive\Desktop\Student Hub\Courses'
+data_dir = 'C:\Users\you\StudyHubData'   # keep this OUTSIDE any synced folder
+
+[models]
+embedding = "bge-m3"

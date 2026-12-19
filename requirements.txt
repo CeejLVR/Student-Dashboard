@@ -1,0 +1,6 @@
+# Pinned for one virtual environment. Python 3.11 or newer.
+pymupdf==2.3
+numpy==2.5.3
+pytest==9.2.0
+# Optional, not installed by default (large, pulls in PyTorch):
+# docling
