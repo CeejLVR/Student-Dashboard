@@ -10,6 +10,14 @@ over all course material, then tracker, chat, Supernote, study planner, audio (p
 ## Current phase
 Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on real files.
 
+## Dashboard (web/)
+- `python cli.py serve [--demo]` serves a local page at 127.0.0.1:8765. Stdlib http.server + plain
+  HTML/CSS/JS in web/static (no Node, no build step, no new dependency). API in web/api.py.
+- `--demo` builds demo/ (9 sample PDFs, 4 courses, assignments, exams, topics, cards, cloud spend,
+  dates relative to today) via web/sample.py. Never writes to data/studyhub.db.
+- Chat page is a Phase 3 stand-in: retrieval only, guide-first wording, no model call.
+- Flashcard ratings and the plan are display-only until Phase 5 (py-fsrs).
+
 ## Key parameters (config/settings.toml)
 - Embedding model `bge-m3` via Ollama; chat model placeholder `qwen3:8b` (Phase 3).
 - Chunks: 1200 chars, 150 overlap, never across pages. top_k 5, cosine floor 0.35.
@@ -25,9 +33,17 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
 - Course = first sub-folder under the ingested folder, or `--course`. (Assumption: folders are per course.)
 - Item date = file modified date until a better source exists.
 - Ingest refuses a data_dir inside the source folder (derived files must not sync back).
+- Dashboard uses stdlib http.server, not FastAPI/Flask: one user on localhost, zero installs. Swap if it grows.
+- Schema v2 adds courses.code, assignments.kind/score, exams.score/location (added in place on connect).
+  Grade weights are percent of the course grade; scores are percent.
+- "Needed on final" assumes other ungraded work scores the current average.
+- Topic coverage is computed live: keyword hits for the topic name in that course's chunks (0 = gap).
+- Times are local wall-clock (PC is America/New_York); zoneinfo avoided (Windows needs tzdata).
 - Repo was empty; an initial commit (README + .gitignore) was pushed to main so PRs have a base.
 
 ## Open issues
+- Keyword search can rank a weak one-word match second (e.g. "load" in an EE page); embeddings should fix.
+- Dashboard has no auth; keep it on 127.0.0.1 unless on a trusted network.
 - Docling path written against Docling 2.x API but untested (needs PyTorch install).
 - No OCR yet: pages with no text layer are counted and skipped.
 - Files deleted from the library stay indexed until a prune command exists.
