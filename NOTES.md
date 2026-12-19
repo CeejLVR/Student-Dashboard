@@ -17,6 +17,11 @@ Phase 1, Library and search. Custom ingest + search CLI exists; not yet run on r
   dates relative to today) via web/sample.py. Never writes to data/studyhub.db.
 - Chat page is a Phase 3 stand-in: retrieval only, guide-first wording, no model call.
 - Flashcard ratings and the plan are display-only until Phase 5 (py-fsrs).
+- Settings page (#/settings): 8 themes, accent and per-course colours, density, text size, corners,
+  sidebar labels/icons and side, page width, animations, tab show/hide/order, start page, Today sections,
+  greeting name, export/import/reset. Stored as JSON in the `settings` table (key "ui") so phone and PC
+  share them; localStorage caches it to avoid a theme flash. Front end validates values (web/static/app.js
+  mergeSettings); server only checks it is an object under 20 KB.
 
 ## Key parameters (config/settings.toml)
 - Embedding model `bge-m3` via Ollama; chat model placeholder `qwen3:8b` (Phase 3).

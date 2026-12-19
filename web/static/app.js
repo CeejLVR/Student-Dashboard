@@ -24,9 +24,108 @@ const ICON = {
   send: '<path d="M4 12l16-8-6 16-2-7z"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ""}</svg>`;
-const NAV = [["today", "Today"], ["search", "Search"], ["tracker", "Tracker"], ["chat", "Chat"], ["study", "Study"], ["library", "Library"]];
+const LABELS = { today: "Today", search: "Search", tracker: "Tracker", chat: "Chat", study: "Study", library: "Library" };
+
+/* ---------- Settings: saved in the Study Hub database (so phone and PC share them) and
+   cached in localStorage (so the look applies before the first paint). */
+const DEFAULTS = {
+  theme: "system", accent: "", density: "comfortable", text: "m", radius: "round", nav: "full", side: "left",
+  width: "normal", motion: "on", name: "Christian", startPage: "today",
+  tabs: ["today", "search", "tracker", "chat", "study", "library"], hidden: [],
+  today: { ask: true, stats: true, upcoming: true, plan: true, courses: true, gaps: true },
+  courseColors: {},
+};
+const THEMES = [
+  ["system", "Match system"], ["paper", "Paper"], ["midnight", "Midnight"], ["ocean", "Ocean"],
+  ["sunset", "Sunset"], ["forest", "Forest"], ["graphite", "Graphite"], ["contrast", "High contrast"],
+];
+const ACCENTS = ["#315efb", "#0b84a5", "#0f8f86", "#1d8a5b", "#e0592a", "#d9822b", "#c2416b", "#7c4dff", "#a78bfa", "#1b1d22"];
+const LS_KEY = "studyhub.settings";
+let saveTimer = null;
+state.savedAt = null;
+
+function readLocal() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; } }
+const HEX = /^#[0-9a-f]{6}$/i;
+const CHOICES = {
+  theme: THEMES.map((t) => t[0]), density: ["comfortable", "compact"], text: ["s", "m", "l", "xl"],
+  radius: ["round", "soft", "square"], nav: ["full", "icons"], side: ["left", "right"],
+  width: ["normal", "wide", "full"], motion: ["on", "off"],
+};
+function mergeSettings(raw) {
+  // Only known keys and allowed values survive, so an imported or stale file can't break the page.
+  raw = raw && typeof raw === "object" ? raw : {};
+  const out = structuredClone(DEFAULTS);
+  for (const [k, allowed] of Object.entries(CHOICES)) if (allowed.includes(raw[k])) out[k] = raw[k];
+  if (raw.accent === "" || HEX.test(raw.accent)) out.accent = raw.accent;
+  if (typeof raw.name === "string") out.name = raw.name.slice(0, 40);
+  if (typeof raw.startPage === "string") out.startPage = raw.startPage;
+  if (Array.isArray(raw.tabs)) out.tabs = raw.tabs;
+  if (Array.isArray(raw.hidden)) out.hidden = raw.hidden;
+  for (const k of Object.keys(out.today)) if (typeof raw.today?.[k] === "boolean") out.today[k] = raw.today[k];
+  for (const [course, color] of Object.entries(raw.courseColors || {})) if (HEX.test(color)) out.courseColors[course] = color;
+  // Keep the tab list valid even if a saved copy is from an older version.
+  const known = Object.keys(LABELS);
+  out.tabs = [...new Set([...(out.tabs || []).filter((t) => known.includes(t)), ...known])];
+  out.hidden = (out.hidden || []).filter((t) => known.includes(t) && t !== "today");
+  if (!known.includes(out.startPage) || out.hidden.includes(out.startPage)) out.startPage = "today";
+  return out;
+}
+let settings = mergeSettings(readLocal());
+
+function applySettings() {
+  const d = document.documentElement;
+  d.dataset.theme = settings.theme;
+  for (const k of ["density", "text", "radius", "nav", "side", "width", "motion"]) d.dataset[k] = settings[k];
+  if (settings.accent) d.style.setProperty("--accent", settings.accent); else d.style.removeProperty("--accent");
+  // Pick readable text for buttons on the accent colour (white on dark accents, near-black on light).
+  const acc = getComputedStyle(d).getPropertyValue("--accent").trim();
+  d.style.setProperty("--on-accent", luminance(acc) > 0.45 ? "#111318" : "#ffffff");
+  d.style.setProperty("--tabs", String(visibleTabs().length));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(d).getPropertyValue("--bg").trim();
+}
+function luminance(color) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(color || "");
+  if (!m) return 0;
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function setSetting(patch, { rerender = false } = {}) {
+  settings = mergeSettings({ ...settings, ...patch });
+  localStorage.setItem(LS_KEY, JSON.stringify(settings));
+  applySettings();
+  setCourses(state.courses);
+  renderNav(currentPage());
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { state.savedAt = (await post("/api/settings", { settings })).updated_at; markSaved(); }
+    catch (err) { toast(`Not saved: ${err.message}`); }
+  }, 400);
+  if (rerender) { const y = window.scrollY; Promise.resolve(ROUTES[currentPage()]?.(new URLSearchParams())).then(() => window.scrollTo(0, y)); }
+}
+function markSaved() {
+  const el = $("#saved-at");
+  if (el) el.innerHTML = `${icon("check")}Saved to your Study Hub database`;
+}
+async function loadServerSettings() {
+  try {
+    const r = await api("/api/settings");
+    if (r.updated_at) {
+      settings = mergeSettings(r.settings);
+      state.savedAt = r.updated_at;
+      localStorage.setItem(LS_KEY, JSON.stringify(settings));
+    }
+  } catch { /* offline or old server: keep the local copy */ }
+  applySettings();
+}
+const visibleTabs = () => settings.tabs.filter((t) => !settings.hidden.includes(t));
+const currentPage = () => location.hash.replace(/^#\/?/, "").split("?")[0] || settings.startPage;
 
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -64,7 +163,10 @@ const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 /* ---------- Courses and colours */
 function setCourses(list) {
   state.courses = list;
-  list.forEach((c, i) => { state.colors[c.name] = `var(--c${(i % 4) + 1})`; state.colors[c.code] = state.colors[c.name]; });
+  list.forEach((c, i) => {
+    state.colors[c.name] = settings.courseColors[c.name] || `var(--c${(i % 4) + 1})`;
+    state.colors[c.code] = state.colors[c.name];
+  });
 }
 const cc = (course) => state.colors[course] || "var(--c5)";
 const courseChip = (code, name) => `<span class="chip cc" style="--cc:${cc(name || code)}">${esc(code)}</span>`;
@@ -72,10 +174,12 @@ const courseChip = (code, name) => `<span class="chip cc" style="--cc:${cc(name 
 /* ---------- Shell */
 function renderNav(active) {
   const counts = { tracker: state.overview?.due_this_week, study: state.overview?.cards_due };
-  $("#nav").innerHTML = NAV.map(([k, label]) =>
-    `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(k)}<span>${label}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a>`).join("");
-  $("#tabbar").innerHTML = NAV.slice(0, 5).map(([k, label]) =>
-    `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(k)}<span>${label}</span>${counts[k] ? `<span class="badge">${counts[k]}</span>` : ""}</a>`).join("");
+  const tabs = visibleTabs();
+  $("#nav").innerHTML = tabs.map((k) =>
+    `<a href="#/${k}" class="${k === active ? "active" : ""}" title="${LABELS[k]}">${icon(k)}<span>${LABELS[k]}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a>`).join("")
+    + `<div class="nav-sep"></div><a href="#/settings" class="${active === "settings" ? "active" : ""}" title="Settings">${icon("settings")}<span>Settings</span></a>`;
+  $("#tabbar").innerHTML = tabs.map((k) =>
+    `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(k)}<span>${LABELS[k]}</span>${counts[k] ? `<span class="badge">${counts[k]}</span>` : ""}</a>`).join("");
   const cloud = state.overview?.cloud;
   if (cloud) {
     const share = cloud.cap_usd ? Math.min(100, (cloud.spent_usd / cloud.cap_usd) * 100) : 0;
@@ -146,10 +250,10 @@ async function renderToday() {
   const nextExam = o.upcoming.find((d) => d.type === "exam");
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">${esc(now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</div>
-      <h1>${greet}, Christian</h1></div>
+      <h1>${greet}${settings.name ? ", " + esc(settings.name) : ""}</h1></div>
       ${nextExam ? `<span class="chip accent">${icon("alert")}${esc(nextExam.code)} ${esc(nextExam.title)} in ${nextExam.days_left} days</span>` : ""}</div>
-    <form class="askbox" id="ask">${icon("search")}<input class="input" name="q" placeholder="Ask your notes, e.g. why does a load-use hazard stall?" autocomplete="off"><button class="btn primary">Search</button></form>
-    <div class="stats">
+    <form class="askbox" id="ask" data-sec="ask">${icon("search")}<input class="input" name="q" placeholder="Ask your notes, e.g. why does a load-use hazard stall?" autocomplete="off"><button class="btn primary">Search</button></form>
+    <div class="stats" data-sec="stats">
       <div class="card stat"><div class="label">${icon("tracker")}Due this week</div><div class="value">${o.due_this_week}</div><div class="sub">${o.upcoming.filter((d) => d.overdue).length} overdue</div></div>
       <div class="card stat"><div class="label">${icon("cards")}Cards to review</div><div class="value">${o.cards_due}</div><div class="sub">about ${Math.max(1, Math.round(o.cards_due * 0.6))} min</div></div>
       <div class="card stat"><div class="label">${icon("file")}Indexed</div><div class="value">${o.counts.files}<small>files</small></div><div class="sub">${o.counts.pages} pages · ${o.counts.chunks} passages</div></div>
@@ -158,18 +262,24 @@ async function renderToday() {
     </div>
     <div class="grid cols-main">
       <div class="stack">
-        <section class="card o1"><div class="card-head"><h2>Coming up</h2><a href="#/tracker">All deadlines</a></div>
+        <section class="card o1" data-sec="upcoming"><div class="card-head"><h2>Coming up</h2><a href="#/tracker">All deadlines</a></div>
           ${upcoming.length ? `<ul class="list">${upcoming.map(deadlineRow).join("")}</ul>` : `<div class="empty">Nothing due in the next two weeks.</div>`}</section>
-        <section class="card o3"><div class="card-head"><h2>Courses</h2><span class="faint small">Spring 2027</span></div>
+        <section class="card o3" data-sec="courses"><div class="card-head"><h2>Courses</h2><span class="faint small">Spring 2027</span></div>
           <div class="courses">${o.courses.map(courseCard).join("") || `<div class="empty">No courses yet. Ingest a folder to start.</div>`}</div></section>
       </div>
       <div class="stack">
-        <section class="card o2"><div class="card-head"><h2>Today's plan</h2><a href="#/study">Study</a></div>${planSlots(o.plan)}</section>
-        <section class="card o4"><div class="card-head"><h2>Gaps in your notes</h2><span class="faint small">syllabus topics with no notes</span></div>
+        <section class="card o2" data-sec="plan"><div class="card-head"><h2>Today's plan</h2><a href="#/study">Study</a></div>${planSlots(o.plan)}</section>
+        <section class="card o4" data-sec="gaps"><div class="card-head"><h2>Gaps in your notes</h2><span class="faint small">syllabus topics with no notes</span></div>
           <div class="gaps">${o.gaps.length ? o.gaps.map((g) => `<div class="gap">${courseChip(g.code, g.course)}<span>${esc(g.name)}</span><span class="spacer"></span><span class="faint small">wk ${esc(g.week)}</span></div>`).join("") : `<div class="faint small">Every syllabus topic has notes.</div>`}</div></section>
       </div>
     </div>`;
-  $("#ask").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`; });
+  // Sections switched off in Settings > Today page.
+  view.querySelectorAll("[data-sec]").forEach((el) => { if (!settings.today[el.dataset.sec]) el.remove(); });
+  view.querySelectorAll(".cols-main > .stack").forEach((st) => { if (!st.children.length) st.remove(); });
+  const cols = view.querySelector(".cols-main");
+  if (cols && cols.children.length < 2) cols.style.gridTemplateColumns = "1fr";
+  if (cols && !cols.children.length) cols.innerHTML = `<div class="card empty">${icon("settings")}<div>Every Today section is switched off. <a href="#/settings">Settings</a></div></div>`;
+  $("#ask")?.addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`; });
 }
 
 function courseCard(c) {
@@ -413,11 +523,125 @@ async function renderLibrary() {
     </section>`;
 }
 
+/* ---------- Settings page */
+async function renderSettings() {
+  if (!state.courses.length) await loadOverview().catch(() => {});
+  renderNav("settings");
+  const seg = (key, options) => `<div class="seg" role="group">${options.map(([v, l]) =>
+    `<button type="button" data-set="${key}" data-val="${v}" aria-pressed="${settings[key] === v}">${l}</button>`).join("")}</div>`;
+  const sw = (attr, on, label, disabled = false) =>
+    `<button type="button" class="sw" role="switch" aria-label="${esc(label)}" aria-checked="${on}" ${attr} ${disabled ? "disabled" : ""}></button>`;
+  const row = (label, hint, control, inline = false) =>
+    `<div class="set-row ${inline ? "inline" : ""}"><div><div class="lbl">${label}</div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>${control}</div>`;
+  const preview = (t) => `<span class="pv" data-theme="${t}" style="background:var(--bg)">
+      <span class="sb" style="background:var(--surface)"><i style="background:var(--accent)"></i><i style="background:var(--ink-3)"></i><i style="background:var(--ink-3)"></i></span>
+      <span class="mn"><b style="background:var(--surface);border:1px solid var(--line)"></b><span><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i></span>
+      <span><i style="background:var(--ink-3);opacity:.4"></i><i style="background:var(--accent)"></i></span></span></span>`;
+  const tabs = settings.tabs;
+  const todayParts = [["ask", "Ask box"], ["stats", "Summary tiles"], ["upcoming", "Coming up"], ["plan", "Today's plan"], ["courses", "Courses and grades"], ["gaps", "Gaps in your notes"]];
+  view.innerHTML = `
+    <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1></div>
+      <span class="saved" id="saved-at">${state.savedAt ? `${icon("check")}Saved to your Study Hub database` : "Changes save automatically"}</span></div>
+    <div class="settings">
+      <section class="card set-sec"><div class="card-head"><h2>Theme</h2></div>
+        <div class="themes">${THEMES.map(([t, name]) => `<button type="button" class="theme" data-set="theme" data-val="${t}" aria-pressed="${settings.theme === t}">
+          ${t === "system" ? `<span class="pv" style="background:linear-gradient(135deg,#f5f4f0 50%,#121317 50%)"></span>` : preview(t)}
+          <span class="nm">${esc(name)}${settings.theme === t ? icon("check") : ""}</span></button>`).join("")}</div>
+        ${row("Accent colour", "Buttons, links and highlights", `<div class="swatches">
+          <button type="button" class="swatch auto" data-accent="" aria-pressed="${!settings.accent}" title="Theme default" aria-label="Theme default"></button>
+          ${ACCENTS.map((c) => `<button type="button" class="swatch" data-accent="${c}" style="background:${c}" aria-pressed="${settings.accent === c}" aria-label="${c}"></button>`).join("")}
+          <input type="color" id="accent-custom" value="${esc(settings.accent || "#315efb")}" aria-label="Custom accent"></div>`)}
+      </section>
+
+      <section class="card set-sec"><div class="card-head"><h2>Layout</h2></div>
+        ${row("Density", "Compact fits more on screen", seg("density", [["comfortable", "Comfortable"], ["compact", "Compact"]]))}
+        ${row("Text size", "", seg("text", [["s", "Small"], ["m", "Default"], ["l", "Large"], ["xl", "Extra large"]]))}
+        ${row("Corners", "", seg("radius", [["round", "Round"], ["soft", "Soft"], ["square", "Square"]]))}
+        ${row("Sidebar", "Desktop only. Phones use the bottom bar.", seg("nav", [["full", "Labels"], ["icons", "Icons only"]]))}
+        ${row("Sidebar side", "", seg("side", [["left", "Left"], ["right", "Right"]]))}
+        ${row("Page width", "", seg("width", [["normal", "Normal"], ["wide", "Wide"], ["full", "Full"]]))}
+        ${row("Animations", "Card flips and loading shimmer", sw(`data-toggle="motion"`, settings.motion === "on", "Animations"), true)}
+      </section>
+
+      <section class="card set-sec"><div class="card-head"><h2>Tabs</h2></div>
+        <div class="desc">Turn tabs off or move them. The order is used in the sidebar and the phone's bottom bar. Today always stays on.</div>
+        <ul class="tablist">${tabs.map((t, i) => {
+          const off = settings.hidden.includes(t);
+          return `<li class="tabitem ${off ? "off" : ""}"><span class="lbl">${icon(t)}${LABELS[t]}</span>
+            <button type="button" class="mv" data-move="${t}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${LABELS[t]} up">${icon("up")}</button>
+            <button type="button" class="mv" data-move="${t}" data-dir="1" ${i === tabs.length - 1 ? "disabled" : ""} aria-label="Move ${LABELS[t]} down">${icon("down")}</button>
+            ${sw(`data-tab="${t}"`, !off, `Show ${LABELS[t]}`, t === "today")}</li>`; }).join("")}</ul>
+        ${row("Open on", "The page shown when the dashboard starts", `<select class="input" id="start-page" style="width:auto">${visibleTabs().map((t) => `<option value="${t}" ${settings.startPage === t ? "selected" : ""}>${LABELS[t]}</option>`).join("")}</select>`)}
+      </section>
+
+      <section class="card set-sec"><div class="card-head"><h2>Today page</h2></div>
+        ${row("Your name", "Used in the greeting", `<input class="input" id="name" value="${esc(settings.name)}" maxlength="40" style="max-width:240px">`)}
+        ${todayParts.map(([k, l]) => row(l, "", sw(`data-today="${k}"`, settings.today[k], l), true)).join("")}
+      </section>
+
+      <section class="card set-sec"><div class="card-head"><h2>Course colours</h2></div>
+        ${state.courses.length ? state.courses.map((c, i) => row(`<span class="row">${courseChip(c.code, c.name)}<span class="muted small">${esc(c.name.replace(c.code, "").trim())}</span></span>`, "",
+          `<span class="row"><input type="color" data-course-color="${esc(c.name)}" value="${esc(settings.courseColors[c.name] || defaultCourseHex(i))}" aria-label="Colour for ${esc(c.code)}">
+           ${settings.courseColors[c.name] ? `<button type="button" class="btn" data-course-reset="${esc(c.name)}" style="height:30px">Reset</button>` : ""}</span>`, true)).join("")
+          : `<div class="desc">Courses appear here once files are indexed.</div>`}
+      </section>
+
+      <section class="card set-sec"><div class="card-head"><h2>Your settings</h2></div>
+        <div class="desc">Saved in your Study Hub database, so they survive restarts and match on your phone and PC.</div>
+        <div class="set-row"><div class="row wrap">
+          <button type="button" class="btn" id="export">Export</button>
+          <label class="btn" style="margin:0">Import<input type="file" id="import" accept="application/json" hidden></label>
+          <button type="button" class="btn" id="reset">Reset to defaults</button></div></div>
+      </section>
+    </div>`;
+
+  view.querySelectorAll("[data-set]").forEach((b) => b.addEventListener("click", () => setSetting({ [b.dataset.set]: b.dataset.val }, { rerender: true })));
+  view.querySelectorAll("[data-accent]").forEach((b) => b.addEventListener("click", () => setSetting({ accent: b.dataset.accent }, { rerender: true })));
+  $("#accent-custom").addEventListener("change", (e) => setSetting({ accent: e.target.value }, { rerender: true }));
+  view.querySelector('[data-toggle="motion"]').addEventListener("click", () => setSetting({ motion: settings.motion === "on" ? "off" : "on" }, { rerender: true }));
+  view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.tab;
+    const hidden = settings.hidden.includes(t) ? settings.hidden.filter((x) => x !== t) : [...settings.hidden, t];
+    setSetting({ hidden }, { rerender: true });
+  }));
+  view.querySelectorAll("[data-move]").forEach((b) => b.addEventListener("click", () => {
+    const list = [...settings.tabs];
+    const i = list.indexOf(b.dataset.move), j = i + Number(b.dataset.dir);
+    [list[i], list[j]] = [list[j], list[i]];
+    setSetting({ tabs: list }, { rerender: true });
+  }));
+  $("#start-page").addEventListener("change", (e) => setSetting({ startPage: e.target.value }));
+  $("#name").addEventListener("input", (e) => setSetting({ name: e.target.value.trim() }));
+  view.querySelectorAll("[data-today]").forEach((b) => b.addEventListener("click", () =>
+    setSetting({ today: { ...settings.today, [b.dataset.today]: !settings.today[b.dataset.today] } }, { rerender: true })));
+  view.querySelectorAll("[data-course-color]").forEach((inp) => inp.addEventListener("change", () =>
+    setSetting({ courseColors: { ...settings.courseColors, [inp.dataset.courseColor]: inp.value } }, { rerender: true })));
+  view.querySelectorAll("[data-course-reset]").forEach((b) => b.addEventListener("click", () => {
+    const cc2 = { ...settings.courseColors }; delete cc2[b.dataset.courseReset];
+    setSetting({ courseColors: cc2 }, { rerender: true });
+  }));
+  $("#export").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" }));
+    a.download = "studyhub-settings.json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+  $("#import").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { setSetting(JSON.parse(await f.text()), { rerender: true }); toast("Settings imported"); }
+    catch { toast("That file isn't a Study Hub settings file"); }
+  });
+  $("#reset").addEventListener("click", () => { settings = mergeSettings({}); setSetting({}, { rerender: true }); toast("Back to defaults"); });
+}
+function defaultCourseHex(i) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--c${(i % 4) + 1}`).trim();
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : "#6b7280";
+}
+
 /* ---------- Router */
-const ROUTES = { today: renderToday, search: renderSearch, tracker: renderTracker, chat: renderChat, study: renderStudy, library: renderLibrary };
+const ROUTES = { today: renderToday, search: renderSearch, tracker: renderTracker, chat: renderChat, study: renderStudy, library: renderLibrary, settings: renderSettings };
 async function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
-  const page = ROUTES[path] ? path : "today";
+  const page = ROUTES[path] ? path : settings.startPage;
   if (page !== "study") state.cardIndex = 0;
   try {
     await ROUTES[page](new URLSearchParams(query || ""));
@@ -428,4 +652,5 @@ async function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-route();
+applySettings();
+loadServerSettings().then(route);

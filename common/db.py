@@ -23,6 +23,12 @@ ADDED_COLUMNS = [
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
+CREATE TABLE IF NOT EXISTS settings (           -- dashboard preferences (theme, layout, tabs) as JSON
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS courses (
     id            INTEGER PRIMARY KEY,
     name          TEXT NOT NULL UNIQUE,

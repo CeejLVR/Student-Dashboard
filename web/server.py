@@ -81,7 +81,12 @@ def make_handler(app: App):
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}") if n else {}
+            if n > 100_000:
+                raise ValueError("request too large")
+            data = json.loads(self.rfile.read(n) or b"{}") if n else {}
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+            return data
 
         # ---- routes
         def do_GET(self):
@@ -131,12 +136,15 @@ def make_handler(app: App):
                     "study": lambda: api.study(conn),
                     "library": lambda: api.library(conn, cfg),
                     "cloud": lambda: api.cloud(conn, cfg),
+                    "settings": lambda: api.get_settings(conn),
                     "search": lambda: api.search_api(conn, cfg, q.get("q", ""), q.get("course"), q.get("mode")),
                 }
                 if len(parts) == 1 and parts[0] in routes:
                     return self._json(routes[parts[0]]())
             if method == "POST":
                 body = self._body()
+                if parts == ["settings"]:
+                    return self._json(api.save_settings(conn, body.get("settings")))
                 if parts == ["chat"]:
                     aid = body.get("assignment_id")
                     return self._json(api.chat_preview(conn, cfg, str(body.get("message", "")),

@@ -292,3 +292,27 @@ def chat_preview(conn: sqlite3.Connection, cfg: dict, message: str, course: str 
                 f"approach it and I'll check your reasoning. Start with {first['citation']}.")
     return {"reply": text, "sources": found["results"], "assignment": assignment, "course": course,
             "mode": "preview", "local": True}
+
+
+# ---- Dashboard settings (theme, layout, tabs). The front end owns the shape; the server only
+# checks it is a small JSON object, so new options need no server change.
+SETTINGS_KEY = "ui"
+MAX_SETTINGS_BYTES = 20_000
+
+
+def get_settings(conn: sqlite3.Connection) -> dict:
+    row = conn.execute("SELECT value, updated_at FROM settings WHERE key = ?", (SETTINGS_KEY,)).fetchone()
+    return {"settings": json.loads(row["value"]) if row else {}, "updated_at": row["updated_at"] if row else None}
+
+
+def save_settings(conn: sqlite3.Connection, settings) -> dict:
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be a JSON object")
+    blob = json.dumps(settings, separators=(",", ":"))
+    if len(blob) > MAX_SETTINGS_BYTES:
+        raise ValueError("settings too large")
+    conn.execute("INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now')) "
+                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                 (SETTINGS_KEY, blob))
+    conn.commit()
+    return get_settings(conn)

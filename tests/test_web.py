@@ -106,3 +106,14 @@ def test_http_server_routes_and_originals_untouched(demo):
         httpd.shutdown()
         httpd.server_close()
     assert before == {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in lib.rglob("*.pdf")}
+
+
+def test_settings_persist_and_validate(demo):
+    cfg, conn, _ = demo
+    assert api.get_settings(conn) == {"settings": {}, "updated_at": None}
+    api.save_settings(conn, {"theme": "forest", "hidden": ["chat"]})
+    assert api.get_settings(conn)["settings"] == {"theme": "forest", "hidden": ["chat"]}
+    with pytest.raises(ValueError):
+        api.save_settings(conn, ["not", "an", "object"])
+    with pytest.raises(ValueError):
+        api.save_settings(conn, {"x": "y" * 30_000})
