@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from common.db import connect, get_or_create_course
+from common.features import seed_demo
 from ingest.pipeline import ingest_folder
 from tests.fixtures import LIBRARY, make_pdf
 
@@ -135,6 +136,7 @@ def build_demo(cfg: dict, base: Path) -> sqlite3.Connection:
     conn = connect(cfg["paths"]["data_dir"])
     ingest_folder(conn, cfg, lib, embedder=None)
     seed(conn, datetime.now().replace(second=0, microsecond=0))
+    seed_demo(conn, cfg)  # sample data of the modules in features/
     make_pdf(base / "Sample syllabus - CSE 365.pdf", SYLLABUS_PAGES)  # try Tracker > Import syllabus with it
     return conn
 

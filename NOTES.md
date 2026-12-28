@@ -4,7 +4,7 @@ Single source of truth for the project. Read this first. Full plan: docs/study-h
 Progress per phase: STATUS.md.
 
 ## Goal
-Local study hub for Christian (UB CompEng junior, Windows, RTX 2080 Super 8 GB): cited search
+Local study hub for Christian (UB CompEng junior, Windows, RTX 2060 Super 8 GB): cited search
 over all course material, then tracker, chat, Supernote, study planner, audio (plan's Build order).
 
 ## Current phase
@@ -81,8 +81,27 @@ cloud and mock calendar; not yet run against real Google or a real syllabus).
   data/google_token.json (both git-ignored). Setup: docs/google-calendar-setup.md.
 - POSTs now require Content-Type application/json or application/pdf (blocks cross-site form posts).
 - Demo (`serve --demo`): canned syllabus parse (web/sample.py demo_syllabus_runner), mock calendar file.
+## Windows setup log (Christian's PC, 2026-12-19)
+Windows 11 Pro, RTX 2060 Super 8 GB (driver 621.47), 48 GB RAM. Python 3.12.10, Ollama 0.40.24,
+Claude Code 2.1.353 (native installer, not signed in yet).
+- Works: venv + pinned requirements, 25/25 tests, `cli.py demo`, `cli.py serve --demo`, `embed` and hybrid
+  search with bge-m3 (100% on GPU, about 0.7 GB).
+- `python` on this PC is not 3.12: use `py -3.12` to make the venv, then `.venv\Scripts\python.exe`. Calling that
+  path directly avoids Activate.ps1 and the execution-policy prompt.
+- Two test_cloud.py tests failed on Windows only, because the fake `claude` was a `#!` script Windows cannot run.
+  Fixed by building a small .exe with pip's bundled launcher. A .cmd wrapper would cut prompts at the first newline.
+- The Claude Code installer does not add `%USERPROFILE%\.local\bin` to PATH, and common/cloud.py finds `claude`
+  through PATH. Add it to PATH or set `[cloud] claude_code_path` in config/local.toml.
+- `serve --demo` rebuilds demo/ without embeddings, so it is keyword-only until `embed` is run against demo/data.
+- C: had about 7 GB free after setup. The Phase 3 chat model (about 5 GB) was not pulled; D: and E: have room
+  (set OLLAMA_MODELS, move the existing models, restart Ollama).
+- The repo and .venv sit under the OneDrive folder. OneDrive was not running during setup. Set data_dir outside it
+  before indexing real files.
 
 ## Open issues
+- `min_vector_score = 0.35` is too low for bge-m3: "quantum chromodynamics" on the demo data returns circuit
+  lectures instead of "nothing found". Best-hit cosines on 15 demo passages: on-topic 0.45 to 0.58, off-topic 0.27 to
+  0.39. Retune on a real course (0.42 would separate this tiny sample) before trusting "nothing found".
 - Keyword search can rank a weak one-word match second (e.g. "load" in an EE page); embeddings should fix.
 - Dashboard has no auth; keep it on 127.0.0.1 unless on a trusted network.
 - Docling path written against Docling 2.x API but untested (needs PyTorch install).

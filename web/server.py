@@ -5,9 +5,13 @@ Binds to 127.0.0.1 by default; pass --host 0.0.0.0 only on a trusted home networ
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import mimetypes
+import os
+import socket
 import sqlite3
+import tempfile
 import threading
 import traceback
 from http import HTTPStatus
@@ -15,10 +19,44 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from common import features as mods
 from common.db import connect
 from web import api
 
 STATIC = Path(__file__).resolve().parent / "static"
+# Set here because Windows takes these from the registry, where .js is sometimes text/plain and the
+# browser then refuses to run it.
+TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+         ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
+         ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
+         ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
+# Content types another web page can post without asking first (CORS "simple" requests).
+SIMPLE_TYPES = ("", "text/plain", "multipart/form-data", "application/x-www-form-urlencoded")
+
+
+def index_html() -> bytes:
+    """The page, with a tag for every feature module's CSS and JavaScript."""
+    css, js = [], []
+    for f in mods.features().values():
+        css += [f'<link rel="stylesheet" href="/features/{f.id}/{n}">' for n in f.assets(".css")]
+        js += [f'<script type="module" src="/features/{f.id}/{n}"></script>' for n in f.assets(".js")]
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    return html.replace("<!-- feature styles -->", "\n  ".join(css)).replace(
+        "<!-- feature scripts -->", "\n  ".join(js)).encode()
+
+
+def host_allowed(host: str) -> bool:
+    """Only answer to this PC's own names and IP addresses, so a web page whose domain is pointed at
+    127.0.0.1 can't read the dashboard."""
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    name = name.strip("[]").lower()
+    if name in ("", "localhost", socket.gethostname().lower(), socket.gethostname().lower() + ".local"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
 
 
 class App:
@@ -27,6 +65,8 @@ class App:
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.local = threading.local()
+        self.lock = threading.Lock()
+        self.ready = False
         self.thumbs = Path(cfg["paths"]["data_dir"]) / "thumbs"
         # Demo mode answers syllabus parsing from a canned response (no cloud call).
         self.syllabus_runner = None
@@ -36,9 +76,18 @@ class App:
             self.syllabus_runner = demo_syllabus_runner
 
     def db(self) -> sqlite3.Connection:
+        """This request's connection. Tables are checked once per server, not on every request."""
         if getattr(self.local, "conn", None) is None:
-            self.local.conn = connect(self.cfg["paths"]["data_dir"])
+            with self.lock:
+                self.local.conn = connect(self.cfg["paths"]["data_dir"], init=not self.ready)
+                self.ready = True
         return self.local.conn
+
+    def done(self) -> None:
+        conn = getattr(self.local, "conn", None)
+        if conn is not None:
+            conn.close()
+            self.local.conn = None
 
     def thumbnail(self, item_id: int, page: int) -> Path | None:
         """Render a page of the original to a cached PNG (originals are opened read-only)."""
@@ -82,7 +131,7 @@ def make_handler(app: App):
                        {"Cache-Control": "no-store"})
 
         def _file(self, path: Path, ctype: str | None = None, cache: str = "no-cache") -> None:
-            ctype = ctype or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            ctype = ctype or TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
             self._send(200, path.read_bytes(), ctype, {"Cache-Control": cache})
 
         def _raw(self, limit: int) -> bytes:
@@ -91,9 +140,9 @@ def make_handler(app: App):
                 raise ValueError(f"file too large (max {limit // 1_000_000} MB)")
             return self.rfile.read(n)
 
-        def _body(self) -> dict:
+        def _body(self, limit: int = 100_000) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 100_000:
+            if n > limit:
                 raise ValueError("request too large")
             data = json.loads(self.rfile.read(n) or b"{}") if n else {}
             if not isinstance(data, dict):
@@ -107,23 +156,35 @@ def make_handler(app: App):
         def do_POST(self):
             self._route("POST")
 
+        def do_DELETE(self):
+            self._route("DELETE")
+
         def _route(self, method: str) -> None:
             url = urlparse(self.path)
-            q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            q = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
             parts = [unquote(p) for p in url.path.strip("/").split("/") if p]
-            conn = app.db()
+            if not host_allowed(self.headers.get("Host") or ""):
+                return self._json({"error": "open the dashboard at http://127.0.0.1 or the PC's IP address"}, 403)
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if method == "POST" and ctype not in ("application/json", "application/pdf"):
-                # A non-simple content type forces a CORS preflight, which this server never answers, so
+            if method == "POST" and ctype in SIMPLE_TYPES:
+                # Any other content type forces a CORS preflight, which this server never answers, so
                 # other web pages open in the browser cannot post to the dashboard.
                 return self._json({"error": "POST needs Content-Type application/json"}, 415)
+            conn = app.db()
             try:
                 if method == "GET" and (not parts or parts == ["index.html"]):
-                    return self._file(STATIC / "index.html", "text/html; charset=utf-8")
+                    return self._send(200, index_html(), TYPES[".html"], {"Cache-Control": "no-cache"})
                 if method == "GET" and parts[0] == "static" and len(parts) == 2:
                     f = (STATIC / parts[1]).resolve()
                     if f.parent == STATIC and f.is_file():
                         return self._file(f)
+                if method == "GET" and parts[0] == "features" and len(parts) == 3:
+                    f = mods.features().get(parts[1])
+                    if f and parts[2] in f.assets(".js") + f.assets(".css"):
+                        return self._file(f.web_dir / parts[2])
+                if parts[:1] == ["api"] and len(parts) > 1 and parts[1] in mods.features():
+                    if self._feature(mods.features()[parts[1]], method, parts[2:], q, conn):
+                        return None
                 if parts[:1] == ["api"]:
                     return self._api(method, parts[1:], q, conn)
                 if method == "GET" and parts[0] == "files" and len(parts) == 2 and parts[1].isdigit():
@@ -137,11 +198,67 @@ def make_handler(app: App):
                         if f:
                             return self._file(f, "image/png", "max-age=86400")
                 self._json({"error": "not found"}, 404)
+            except mods.NotFound as e:
+                self._json({"error": str(e) or "not found"}, 404)
             except (ValueError, KeyError) as e:
                 self._json({"error": str(e)}, 400)
             except Exception as e:  # keep serving; show the error in the console
                 traceback.print_exc()
                 self._json({"error": f"{e.__class__.__name__}: {e}"}, 500)
+            finally:
+                app.done()
+
+        def _feature(self, feature: mods.Feature, method: str, parts: list[str], q: dict, conn) -> bool:
+            """Run a module's route. False if it has none for this address, so the core routes get a turn."""
+            hit = feature.match(method, parts)
+            if not hit:
+                return False
+            route, args = hit
+            ctx = mods.Ctx(conn, app.cfg, q, feature=feature.id)
+            try:
+                if route.upload:
+                    ctx.upload = self._save_upload(route.limit)
+                elif route.raw:
+                    ctx.body = self._raw(route.limit)
+                elif method == "POST":
+                    ctx.body = self._body(route.limit)
+                try:
+                    out = route.handler(ctx, **args)
+                    conn.commit()
+                except BaseException:
+                    conn.rollback()
+                    raise
+                if isinstance(out, mods.Response):
+                    body = out.body.read_bytes() if isinstance(out.body, Path) else out.body
+                    self._send(out.status, body.encode() if isinstance(body, str) else body, out.content_type,
+                               {"Cache-Control": "no-store", **out.headers})
+                else:
+                    self._json({"ok": True} if out is None else out)
+            finally:
+                if ctx.upload:
+                    ctx.upload.unlink(missing_ok=True)
+            return True
+
+        def _save_upload(self, limit: int) -> Path:
+            """Stream the request body to a temp file, so a large upload never sits in memory."""
+            left = int(self.headers.get("Content-Length") or 0)
+            if left > limit:
+                raise ValueError(f"file too large (max {limit // 1_000_000} MB)")
+            folder = Path(app.cfg["paths"]["data_dir"]) / "tmp"
+            folder.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(dir=folder)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    while left > 0:
+                        chunk = self.rfile.read(min(left, 1 << 20))
+                        if not chunk:
+                            raise ValueError("the upload was cut off")
+                        f.write(chunk)
+                        left -= len(chunk)
+            except BaseException:
+                Path(name).unlink(missing_ok=True)
+                raise
+            return Path(name)
 
         def _api(self, method: str, parts: list[str], q: dict, conn) -> None:
             cfg = app.cfg
@@ -204,9 +321,23 @@ def make_handler(app: App):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows, address reuse would let a second copy silently share the port with the first.
+    allow_reuse_address = os.name != "nt"
+
+
 def serve(cfg: dict, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
     app = App(cfg)
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    if not cfg.get("demo"):
+        from features.hub import backup
+
+        try:
+            backup.auto(app.db(), Path(cfg["paths"]["data_dir"]))  # once a day, keeps the last 7
+        except Exception as e:  # a full disk must not stop the app from opening
+            print(f"Today's automatic backup failed: {e}")
+        app.done()
+    httpd = Server((host, port), make_handler(app))
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}"
     print(f"Study Hub dashboard at {url}  (database: {Path(cfg['paths']['data_dir']) / 'studyhub.db'})")
     print("Press Ctrl+C to stop.")

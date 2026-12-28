@@ -1,0 +1,13 @@
+HUB: WHERE THIS LEFT OFF
+Branch: claude/project-thread-w5rffs (this is the integration branch, called claude/second-brain in the plan)
+
+DONE
+- PR 4, PR 1 and claude/windows-setup merged in.
+- Feature-module system: common/features.py, guide docs/feature-modules.md, example features/_example.
+- features/hub: search across everything, backup, restore, readable export (server side).
+IN PROGRESS
+- web/static/hub.js and hub.css: navigation, Ctrl+K, quick capture, Today widgets, backup screen.
+  Until hub.js is pushed the page in the browser will not start on this branch; the API and tests do.
+NEXT
+- One-click Windows launcher.
+- Combine the feature branches, check the whole app, one PR to main (Christian merges).
