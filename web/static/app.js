@@ -3,7 +3,6 @@
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const view = $("#view");
 const state = { courses: [], colors: {}, overview: null, chat: {}, cardIndex: 0 };
 
 const ICON = {
@@ -25,11 +24,20 @@ const ICON = {
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
+  edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
+  link: '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name] || ""}</svg>`;
-const LABELS = { today: "Today", search: "Search", tracker: "Tracker", chat: "Chat", study: "Study", library: "Library" };
+/* Every page in the app, by id. Core pages are added at the bottom of this file and in hub.js;
+   feature modules add theirs with Hub.feature(). */
+const PAGES = {};
 
 /* ---------- Settings: saved in the Study Hub database (so phone and PC share them) and
    cached in localStorage (so the look applies before the first paint). */
@@ -37,7 +45,9 @@ const DEFAULTS = {
   theme: "system", accent: "", density: "comfortable", text: "m", radius: "round", nav: "full", side: "left",
   width: "normal", motion: "on", name: "Christian", startPage: "today",
   tabs: ["today", "search", "tracker", "chat", "study", "library"], hidden: [],
-  today: { ask: true, stats: true, upcoming: true, plan: true, courses: true, gaps: true },
+  bar: ["today", "tracker", "study", "search"], // phone bottom bar; everything else is under More
+  closed: [],     // sidebar groups folded shut
+  widgets: null,  // Today layout [{ id, size }]; null = the default layout
   courseColors: {},
 };
 const THEMES = [
@@ -56,6 +66,8 @@ const CHOICES = {
   radius: ["round", "soft", "square"], nav: ["full", "icons"], side: ["left", "right"],
   width: ["normal", "wide", "full"], motion: ["on", "off"],
 };
+const strings = (list) => (list || []).filter((x) => typeof x === "string");
+const defaultWidgets = () => (typeof Hub === "undefined" ? [] : Hub.defaultWidgets());
 function mergeSettings(raw) {
   // Only known keys and allowed values survive, so an imported or stale file can't break the page.
   raw = raw && typeof raw === "object" ? raw : {};
@@ -66,16 +78,23 @@ function mergeSettings(raw) {
   if (typeof raw.startPage === "string") out.startPage = raw.startPage;
   if (Array.isArray(raw.tabs)) out.tabs = raw.tabs;
   if (Array.isArray(raw.hidden)) out.hidden = raw.hidden;
-  for (const k of Object.keys(out.today)) if (typeof raw.today?.[k] === "boolean") out.today[k] = raw.today[k];
+  for (const k of ["bar", "closed"]) if (Array.isArray(raw[k])) out[k] = strings(raw[k]);
+  if (Array.isArray(raw.widgets)) {
+    const seen = new Set();
+    out.widgets = raw.widgets.filter((w) => typeof w?.id === "string" && !seen.has(w.id) && seen.add(w.id))
+      .map((w) => ({ id: w.id, size: ["s", "m", "l", "xl"].includes(w.size) ? w.size : "m" }));
+  } else if (raw.today && typeof raw.today === "object") {
+    // Saved before widgets existed: keep the sections that were switched off out of the layout.
+    out.widgets = defaultWidgets().filter((w) => raw.today[w.id] !== false);
+    if (out.widgets.length === defaultWidgets().length) out.widgets = null;
+  }
   for (const [course, color] of Object.entries(raw.courseColors || {})) if (HEX.test(color)) out.courseColors[course] = color;
-  // Keep the tab list valid even if a saved copy is from an older version.
-  const known = Object.keys(LABELS);
-  out.tabs = [...new Set([...(out.tabs || []).filter((t) => known.includes(t)), ...known])];
-  out.hidden = (out.hidden || []).filter((t) => known.includes(t) && t !== "today");
-  if (!known.includes(out.startPage) || out.hidden.includes(out.startPage)) out.startPage = "today";
+  // Ids of pages that aren't loaded right now are kept, so a module that failed once keeps its place.
+  out.tabs = [...new Set([...strings(out.tabs), ...Object.keys(PAGES).filter((p) => p !== "settings")])];
+  out.hidden = strings(out.hidden).filter((t) => t !== "today");
   return out;
 }
-let settings = mergeSettings(readLocal());
+let settings = structuredClone(DEFAULTS); // the saved ones are merged in once every module has loaded
 
 function applySettings() {
   const d = document.documentElement;
@@ -85,7 +104,6 @@ function applySettings() {
   // Pick readable text for buttons on the accent colour (white on dark accents, near-black on light).
   const acc = getComputedStyle(d).getPropertyValue("--accent").trim();
   d.style.setProperty("--on-accent", luminance(acc) > 0.45 ? "#111318" : "#ffffff");
-  d.style.setProperty("--tabs", String(visibleTabs().length));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = getComputedStyle(d).getPropertyValue("--bg").trim();
 }
@@ -107,7 +125,7 @@ function setSetting(patch, { rerender = false } = {}) {
     try { state.savedAt = (await post("/api/settings", { settings })).updated_at; markSaved(); }
     catch (err) { toast(`Not saved: ${err.message}`); }
   }, 400);
-  if (rerender) { const y = window.scrollY; Promise.resolve(ROUTES[currentPage()]?.(new URLSearchParams())).then(() => window.scrollTo(0, y)); }
+  if (rerender) refresh();
 }
 function markSaved() {
   const el = $("#saved-at");
@@ -124,8 +142,10 @@ async function loadServerSettings() {
   } catch { /* offline or old server: keep the local copy */ }
   applySettings();
 }
-const visibleTabs = () => settings.tabs.filter((t) => !settings.hidden.includes(t));
-const currentPage = () => location.hash.replace(/^#\/?/, "").split("?")[0] || settings.startPage;
+const visibleTabs = () => settings.tabs.filter((t) => PAGES[t] && !settings.hidden.includes(t));
+const startPage = () => (visibleTabs().includes(settings.startPage) ? settings.startPage : "today");
+const hashPath = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+const currentPage = () => (PAGES[hashPath()[0]] ? hashPath()[0] : startPage());
 
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -174,13 +194,7 @@ const courseChip = (code, name) => `<span class="chip cc" style="--cc:${cc(name 
 
 /* ---------- Shell */
 function renderNav(active) {
-  const counts = { tracker: state.overview?.due_this_week, study: state.overview?.cards_due };
-  const tabs = visibleTabs();
-  $("#nav").innerHTML = tabs.map((k) =>
-    `<a href="#/${k}" class="${k === active ? "active" : ""}" title="${LABELS[k]}">${icon(k)}<span>${LABELS[k]}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ""}</a>`).join("")
-    + `<div class="nav-sep"></div><a href="#/settings" class="${active === "settings" ? "active" : ""}" title="Settings">${icon("settings")}<span>Settings</span></a>`;
-  $("#tabbar").innerHTML = tabs.map((k) =>
-    `<a href="#/${k}" class="${k === active ? "active" : ""}">${icon(k)}<span>${LABELS[k]}</span>${counts[k] ? `<span class="badge">${counts[k]}</span>` : ""}</a>`).join("");
+  Hub.renderNavLinks(active);
   const cloud = state.overview?.cloud;
   if (cloud) {
     $("#side-foot").innerHTML = `
@@ -301,49 +315,6 @@ function planSlots(plan) {
   }).join("")}</ol>`;
 }
 
-/* ---------- Today */
-async function renderToday() {
-  const o = await loadOverview();
-  renderNav("today");
-  const now = new Date();
-  const hour = now.getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const upcoming = o.upcoming.filter((d) => d.status !== "graded").slice(0, 7);
-  const nextExam = o.upcoming.find((d) => d.type === "exam");
-  view.innerHTML = `
-    <div class="page-head"><div><div class="eyebrow">${esc(now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</div>
-      <h1>${greet}${settings.name ? ", " + esc(settings.name) : ""}</h1></div>
-      ${nextExam ? `<span class="chip accent">${icon("alert")}${esc(nextExam.code)} ${esc(nextExam.title)} in ${nextExam.days_left} days</span>` : ""}</div>
-    <form class="askbox" id="ask" data-sec="ask">${icon("search")}<input class="input" name="q" placeholder="Ask your notes, e.g. why does a load-use hazard stall?" autocomplete="off"><button class="btn primary">Search</button></form>
-    <div class="stats" data-sec="stats">
-      <div class="card stat"><div class="label">${icon("tracker")}Due this week</div><div class="value">${o.due_this_week}</div><div class="sub">${o.upcoming.filter((d) => d.overdue).length} overdue</div></div>
-      <div class="card stat"><div class="label">${icon("cards")}Cards to review</div><div class="value">${o.cards_due}</div><div class="sub">about ${Math.max(1, Math.round(o.cards_due * 0.6))} min</div></div>
-      <div class="card stat"><div class="label">${icon("file")}Indexed</div><div class="value">${o.counts.files}<small>files</small></div><div class="sub">${o.counts.pages} pages · ${o.counts.chunks} passages</div></div>
-      <div class="card stat"><div class="label">${icon("cloud")}Cloud models</div><div class="value">${o.cloud.enabled ? "On" : "Off"}</div>
-        <div class="sub">${o.cloud.provider === "api" ? "via API key" : "via Claude Code"} · ${plural(o.cloud.calls, "call")} this month</div></div>
-    </div>
-    <div class="grid cols-main">
-      <div class="stack">
-        <section class="card o1" data-sec="upcoming"><div class="card-head"><h2>Coming up</h2><a href="#/tracker">All deadlines</a></div>
-          ${upcoming.length ? `<ul class="list">${upcoming.map(deadlineRow).join("")}</ul>` : `<div class="empty">Nothing due in the next two weeks.</div>`}</section>
-        <section class="card o3" data-sec="courses"><div class="card-head"><h2>Courses</h2><span class="faint small">Spring 2027</span></div>
-          <div class="courses">${o.courses.map(courseCard).join("") || `<div class="empty">No courses yet. Ingest a folder to start.</div>`}</div></section>
-      </div>
-      <div class="stack">
-        <section class="card o2" data-sec="plan"><div class="card-head"><h2>Today's plan</h2><a href="#/study">Study</a></div>${planSlots(o.plan)}</section>
-        <section class="card o4" data-sec="gaps"><div class="card-head"><h2>Gaps in your notes</h2><span class="faint small">syllabus topics with no notes</span></div>
-          <div class="gaps">${o.gaps.length ? o.gaps.map((g) => `<div class="gap">${courseChip(g.code, g.course)}<span>${esc(g.name)}</span><span class="spacer"></span><span class="faint small">wk ${esc(g.week)}</span></div>`).join("") : `<div class="faint small">Every syllabus topic has notes.</div>`}</div></section>
-      </div>
-    </div>`;
-  // Sections switched off in Settings > Today page.
-  view.querySelectorAll("[data-sec]").forEach((el) => { if (!settings.today[el.dataset.sec]) el.remove(); });
-  view.querySelectorAll(".cols-main > .stack").forEach((st) => { if (!st.children.length) st.remove(); });
-  const cols = view.querySelector(".cols-main");
-  if (cols && cols.children.length < 2) cols.style.gridTemplateColumns = "1fr";
-  if (cols && !cols.children.length) cols.innerHTML = `<div class="card empty">${icon("settings")}<div>Every Today section is switched off. <a href="#/settings">Settings</a></div></div>`;
-  $("#ask")?.addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = `#/search?q=${encodeURIComponent(q)}`; });
-}
-
 function courseCard(c) {
   const g = c.grade;
   let need = g.current == null ? "No grades yet" : "";
@@ -359,30 +330,6 @@ function courseCard(c) {
 }
 
 /* ---------- Search */
-async function renderSearch(params) {
-  if (!state.courses.length) await loadOverview();
-  renderNav("search");
-  const q = params.get("q") || "";
-  const course = params.get("course") || "";
-  view.innerHTML = `
-    <div class="page-head"><div><div class="eyebrow">Ask</div><h1>Search your material</h1></div></div>
-    <div class="search-head">
-      <form class="askbox" id="ask">${icon("search")}<input class="input" name="q" value="${esc(q)}" placeholder="Question or keywords" autocomplete="off"><button class="btn primary">Search</button></form>
-      <div class="filters" id="filters">
-        <button class="chip" data-course="" aria-pressed="${!course}">All courses</button>
-        ${state.courses.map((c) => `<button class="chip" data-course="${esc(c.name)}" aria-pressed="${course === c.name}"><span class="dot" style="--cc:${cc(c.name)}"></span>${esc(c.code)}</button>`).join("")}
-      </div>
-    </div>
-    <div id="results">${q ? '<div class="skeleton"></div>' : searchHints()}</div>`;
-  const go = (nq, nc) => { location.hash = `#/search?q=${encodeURIComponent(nq)}${nc ? `&course=${encodeURIComponent(nc)}` : ""}`; };
-  $("#ask").addEventListener("submit", (e) => { e.preventDefault(); go(e.target.q.value.trim(), course); });
-  $("#filters").addEventListener("click", (e) => { const b = e.target.closest("[data-course]"); if (b) go($("#ask").q.value.trim(), b.dataset.course); });
-  view.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => go(b.dataset.q, course)));
-  if (!q) return;
-  const data = await api(`/api/search?q=${encodeURIComponent(q)}&course=${encodeURIComponent(course)}`);
-  $("#results").innerHTML = resultsHtml(data);
-}
-
 function searchHints() {
   const ex = ["load-use hazard stall", "integrating factor", "Thevenin resistance", "exchange argument greedy"];
   return `<div class="card card-pad"><h3>Try</h3><div class="suggest" style="justify-content:flex-start">${ex.map((x) => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>
@@ -479,7 +426,7 @@ function itemDialog(data, item, defaults = {}) {
     });
     f.course_id.addEventListener("change", () => { $("#cat-list", dlg).innerHTML = cats(data.courses.find((c) => c.id === +f.course_id.value)); });
     $("#del", dlg)?.addEventListener("click", async () => {
-      try { await post(`/api/${kind}s/${item.id}`, { delete: true }); dlg.close(); toast("Deleted. The calendar event goes on the next sync."); route(); }
+      try { await post(`/api/${kind}s/${item.id}`, { delete: true }); dlg.close(); toast("Deleted. The calendar event goes on the next sync."); refresh(); }
       catch (err) { toast(err.message); }
     });
     f.addEventListener("submit", async (e) => {
@@ -490,7 +437,7 @@ function itemDialog(data, item, defaults = {}) {
       if (kind === "assignment") Object.assign(body, { kind: f.kind.value, status: f.status.value, description: f.description.value });
       else Object.assign(body, { location: f.location.value, topics: f.topics.value, duration_min: num(f.duration_min.value) });
       if (!editing) body.course_id = +f.course_id.value;
-      try { await post(editing ? `/api/${kind}s/${item.id}` : `/api/${kind}s`, body); dlg.close(); toast("Saved"); route(); }
+      try { await post(editing ? `/api/${kind}s/${item.id}` : `/api/${kind}s`, body); dlg.close(); toast("Saved"); refresh(); }
       catch (err) { toast(err.message); }
     });
   });
@@ -520,7 +467,7 @@ function courseDialog(course) {
       const categories = [...dlg.querySelectorAll(".cat-row")].map((r) => ({ name: $('[data-k="name"]', r).value.trim(), weight: num($('[data-k="weight"]', r).value) })).filter((x) => x.name);
       const body = { code: f.code.value, term: f.term.value, ai_policy_level: f.ai_policy_level.value, ai_policy: f.ai_policy.value, categories };
       if (!course) body.name = f.name.value;
-      try { await post(course ? `/api/courses/${c.id}` : "/api/courses", body); dlg.close(); toast("Saved"); route(); }
+      try { await post(course ? `/api/courses/${c.id}` : "/api/courses", body); dlg.close(); toast("Saved"); refresh(); }
       catch (err) { toast(err.message); }
     });
   });
@@ -588,7 +535,7 @@ function reviewDialog(row, data) {
     dlg.classList.add("wide");
     dlg.addEventListener("change", (e) => { if (e.target.dataset.k === "include") e.target.closest("tr")?.classList.toggle("off", !e.target.checked); });
     $("#discard", dlg).addEventListener("click", async () => {
-      try { await post(`/api/syllabus/drafts/${row.id}/discard`, {}); dlg.close(); toast("Discarded"); route(); } catch (err) { toast(err.message); }
+      try { await post(`/api/syllabus/drafts/${row.id}/discard`, {}); dlg.close(); toast("Discarded"); refresh(); } catch (err) { toast(err.message); }
     });
     $("#rev-form", dlg).addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -609,7 +556,7 @@ function reviewDialog(row, data) {
         const r = await post(`/api/syllabus/drafts/${row.id}/apply`, { draft: out });
         dlg.close();
         toast(`Saved: ${r.assignments_added + r.assignments_updated} assignments, ${r.exams_added + r.exams_updated} exams, ${r.topics_added} topics`);
-        route();
+        refresh();
       } catch (err) { toast(err.message); }
     });
   });
@@ -638,7 +585,7 @@ function calendarCard(cal, last) {
   </section>`;
 }
 
-async function renderTracker(params) {
+async function renderTracker(view, { params }) {
   await loadOverview();
   renderNav("tracker");
   const [data, cal] = await Promise.all([api("/api/tracker"), api("/api/calendar").catch((e) => ({ connected: false, message: e.message, calendar_name: "School" }))]);
@@ -716,7 +663,7 @@ async function renderTracker(params) {
     try {
       state.lastSync = await post("/api/calendar/sync", { mode });
       if (mode !== "dry_run") toast(state.lastSync.errors.length ? `${state.lastSync.errors.length} item(s) failed` : "Calendar is up to date");
-      route();
+      refresh();
     } catch (err) { toast(err.message); b.disabled = false; b.textContent = label; }
   }));
   view.querySelectorAll("select[data-id]").forEach((s) => s.addEventListener("change", async () => {
@@ -726,7 +673,7 @@ async function renderTracker(params) {
 }
 
 /* ---------- Chat (Phase 3 preview) */
-async function renderChat(params) {
+async function renderChat(view, { params }) {
   await loadOverview();
   renderNav("chat");
   const tracker = await api("/api/tracker");
@@ -783,7 +730,7 @@ function msgHtml(m) {
 }
 
 /* ---------- Study */
-async function renderStudy() {
+async function renderStudy(view) {
   await loadOverview();
   renderNav("study");
   const s = await api("/api/study");
@@ -826,7 +773,7 @@ function drawCard(cards) {
 }
 
 /* ---------- Library */
-async function renderLibrary() {
+async function renderLibrary(view) {
   await loadOverview();
   renderNav("library");
   const lib = await api("/api/library");
@@ -848,7 +795,7 @@ async function renderLibrary() {
 }
 
 /* ---------- Settings page */
-async function renderSettings() {
+async function renderSettings(view) {
   if (!state.courses.length) await loadOverview().catch(() => {});
   renderNav("settings");
   const seg = (key, options) => `<div class="seg" role="group">${options.map(([v, l]) =>
@@ -861,8 +808,7 @@ async function renderSettings() {
       <span class="sb" style="background:var(--surface)"><i style="background:var(--accent)"></i><i style="background:var(--ink-3)"></i><i style="background:var(--ink-3)"></i></span>
       <span class="mn"><b style="background:var(--surface);border:1px solid var(--line)"></b><span><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i></span>
       <span><i style="background:var(--ink-3);opacity:.4"></i><i style="background:var(--accent)"></i></span></span></span>`;
-  const tabs = settings.tabs;
-  const todayParts = [["ask", "Ask box"], ["stats", "Summary tiles"], ["upcoming", "Coming up"], ["plan", "Today's plan"], ["courses", "Courses and grades"], ["gaps", "Gaps in your notes"]];
+  const tabs = settings.tabs.filter((t) => PAGES[t]);
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1></div>
       <span class="saved" id="saved-at">${state.savedAt ? `${icon("check")}Saved to your Study Hub database` : "Changes save automatically"}</span></div>
@@ -888,19 +834,21 @@ async function renderSettings() {
       </section>
 
       <section class="card set-sec"><div class="card-head"><h2>Tabs</h2></div>
-        <div class="desc">Turn tabs off or move them. The order is used in the sidebar and the phone's bottom bar. Today always stays on.</div>
-        <ul class="tablist">${tabs.map((t, i) => {
-          const off = settings.hidden.includes(t);
-          return `<li class="tabitem ${off ? "off" : ""}"><span class="lbl">${icon(t)}${LABELS[t]}</span>
-            <button type="button" class="mv" data-move="${t}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${LABELS[t]} up">${icon("up")}</button>
-            <button type="button" class="mv" data-move="${t}" data-dir="1" ${i === tabs.length - 1 ? "disabled" : ""} aria-label="Move ${LABELS[t]} down">${icon("down")}</button>
-            ${sw(`data-tab="${t}"`, !off, `Show ${LABELS[t]}`, t === "today")}</li>`; }).join("")}</ul>
-        ${row("Open on", "The page shown when the dashboard starts", `<select class="input" id="start-page" style="width:auto">${visibleTabs().map((t) => `<option value="${t}" ${settings.startPage === t ? "selected" : ""}>${LABELS[t]}</option>`).join("")}</select>`)}
+        <div class="desc">Turn tabs off or move them. The phone button picks up to four pages for the phone's bottom bar; the rest are under More. Hidden pages still open from Ctrl+K.</div>
+        ${Hub.groups().map((g) => { const list = tabs.filter((t) => Hub.groupOf(t) === g.id); return !list.length ? "" : `
+        ${g.title ? `<div class="tab-group">${esc(g.title)}</div>` : ""}<ul class="tablist">${list.map((t, i) => {
+          const off = settings.hidden.includes(t), title = esc(PAGES[t].title);
+          return `<li class="tabitem ${off ? "off" : ""}"><span class="lbl">${icon(PAGES[t].icon)}${title}</span>
+            <button type="button" class="mv ${settings.bar.includes(t) ? "on" : ""}" data-bar="${esc(t)}" aria-pressed="${settings.bar.includes(t)}" aria-label="${title} on the phone bar" title="Phone bar">${icon("phone")}</button>
+            <button type="button" class="mv" data-move="${esc(t)}" data-to="${esc(list[i - 1] ?? "")}" ${i === 0 ? "disabled" : ""} aria-label="Move ${title} up">${icon("up")}</button>
+            <button type="button" class="mv" data-move="${esc(t)}" data-to="${esc(list[i + 1] ?? "")}" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move ${title} down">${icon("down")}</button>
+            ${sw(`data-tab="${esc(t)}"`, !off, `Show ${title}`, t === "today")}</li>`; }).join("")}</ul>`; }).join("")}
+        ${row("Open on", "The page shown when the dashboard starts", `<select class="input" id="start-page" style="width:auto">${visibleTabs().map((t) => `<option value="${t}" ${settings.startPage === t ? "selected" : ""}>${esc(PAGES[t].title)}</option>`).join("")}</select>`)}
       </section>
 
       <section class="card set-sec"><div class="card-head"><h2>Today page</h2></div>
         ${row("Your name", "Used in the greeting", `<input class="input" id="name" value="${esc(settings.name)}" maxlength="40" style="max-width:240px">`)}
-        ${todayParts.map(([k, l]) => row(l, "", sw(`data-today="${k}"`, settings.today[k], l), true)).join("")}
+        ${row("Widgets", "Add, remove, resize and reorder what Today shows", `<a class="btn" href="#/today?edit=1">Customise Today</a>`)}
       </section>
 
       <section class="card set-sec"><div class="card-head"><h2>Course colours</h2></div>
@@ -912,8 +860,12 @@ async function renderSettings() {
 
       <section class="card set-sec" id="cloud-sec">${cloudSection(state.overview?.cloud, state.cloudStatus)}      </section>
 
+      <div id="feature-settings" class="settings"></div>
+
+      <section class="card set-sec" id="backup-sec"></section>
+
       <section class="card set-sec"><div class="card-head"><h2>Your settings</h2></div>
-        <div class="desc">Saved in your Study Hub database, so they survive restarts and match on your phone and PC.</div>
+        <div class="desc">Just the look and layout. They're saved in your Study Hub database, so your phone and PC match.</div>
         <div class="set-row"><div class="row wrap">
           <button type="button" class="btn" id="export">Export</button>
           <label class="btn" style="margin:0">Import<input type="file" id="import" accept="application/json" hidden></label>
@@ -932,14 +884,17 @@ async function renderSettings() {
   }));
   view.querySelectorAll("[data-move]").forEach((b) => b.addEventListener("click", () => {
     const list = [...settings.tabs];
-    const i = list.indexOf(b.dataset.move), j = i + Number(b.dataset.dir);
+    const i = list.indexOf(b.dataset.move), j = list.indexOf(b.dataset.to);
     [list[i], list[j]] = [list[j], list[i]];
     setSetting({ tabs: list }, { rerender: true });
   }));
   $("#start-page").addEventListener("change", (e) => setSetting({ startPage: e.target.value }));
   $("#name").addEventListener("input", (e) => setSetting({ name: e.target.value.trim() }));
-  view.querySelectorAll("[data-today]").forEach((b) => b.addEventListener("click", () =>
-    setSetting({ today: { ...settings.today, [b.dataset.today]: !settings.today[b.dataset.today] } }, { rerender: true })));
+  view.querySelectorAll("[data-bar]").forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.bar, on = settings.bar.includes(t);
+    if (!on && settings.bar.filter((x) => PAGES[x]).length >= 4) return toast("The phone bar holds four pages. Take one off first.");
+    setSetting({ bar: on ? settings.bar.filter((x) => x !== t) : [...settings.bar, t] }, { rerender: true });
+  }));
   view.querySelectorAll("[data-course-color]").forEach((inp) => inp.addEventListener("change", () =>
     setSetting({ courseColors: { ...settings.courseColors, [inp.dataset.courseColor]: inp.value } }, { rerender: true })));
   view.querySelectorAll("[data-course-reset]").forEach((b) => b.addEventListener("click", () => {
@@ -958,6 +913,8 @@ async function renderSettings() {
   });
   bindCloudControls($("#cloud-sec"));
   refreshCloudStatus();
+  Hub.renderFeatureSettings($("#feature-settings"));
+  Hub.renderBackup($("#backup-sec"));
   $("#reset").addEventListener("click", () => { settings = mergeSettings({}); setSetting({}, { rerender: true }); toast("Back to defaults"); });
 }
 function defaultCourseHex(i) {
@@ -965,20 +922,41 @@ function defaultCourseHex(i) {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : "#6b7280";
 }
 
-/* ---------- Router */
-const ROUTES = { today: renderToday, search: renderSearch, tracker: renderTracker, chat: renderChat, study: renderStudy, library: renderLibrary, settings: renderSettings };
-async function route() {
-  const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
-  const page = ROUTES[path] ? path : settings.startPage;
-  if (page !== "study") state.cardIndex = 0;
+/* ---------- Router: "#/page/sub/path?query" -> PAGES.page.render(el, { params, path }) */
+Object.assign(PAGES, {
+  tracker: { title: "Tracker", icon: "tracker", group: "plan", render: renderTracker, badge: () => state.overview?.due_this_week },
+  study: { title: "Study", icon: "study", group: "study", render: renderStudy, badge: () => state.overview?.cards_due },
+  library: { title: "Library", icon: "library", group: "knowledge", render: renderLibrary },
+  chat: { title: "Chat", icon: "chat", group: "knowledge", render: renderChat },
+  settings: { title: "Settings", icon: "settings", group: "", render: renderSettings },
+});
+let leavePage = null, routeSeq = 0;
+async function route({ keepScroll = false } = {}) {
+  const main = $("#view"), y = window.scrollY, seq = ++routeSeq;
+  const id = currentPage(), page = PAGES[id];
+  const params = new URLSearchParams(location.hash.split("?").slice(1).join("?"));
+  if (id !== "study") state.cardIndex = 0;
+  try { leavePage?.(); } catch (err) { console.error(err); }
+  leavePage = null;
+  renderNav(id);
+  document.title = id === "today" ? "Study Hub" : `${page.title} · Study Hub`;
+  // Each visit draws into its own element, so a slow page can't overwrite the one opened after it.
+  const el = document.createElement("div");
+  el.className = "page";
+  el.dataset.page = id;
+  main.style.minHeight = keepScroll ? `${main.offsetHeight}px` : ""; // no jump while a refresh loads
+  main.replaceChildren(el);
   try {
-    await ROUTES[page](new URLSearchParams(query || ""));
+    const leave = await page.render(el, { params, path: hashPath()[0] === id ? hashPath().slice(1) : [] });
+    if (typeof leave === "function") { if (seq === routeSeq) leavePage = leave; else leave(); }
   } catch (err) {
-    view.innerHTML = `<div class="card empty">${icon("alert")}<div><b>Could not load this page</b></div><div class="small">${esc(err.message)}</div></div>`;
+    if (seq !== routeSeq) return;
+    console.error(err);
+    el.innerHTML = `<div class="card empty">${icon("alert")}<div><b>Could not load this page</b></div><div class="small">${esc(err.message)}</div></div>`;
   }
-  view.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  if (seq !== routeSeq) return;
+  if (keepScroll) window.scrollTo(0, y);
+  else { main.focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  main.style.minHeight = "";
 }
-window.addEventListener("hashchange", route);
-applySettings();
-loadServerSettings().then(route);
+const refresh = () => route({ keepScroll: true });
