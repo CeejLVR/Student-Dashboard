@@ -174,14 +174,23 @@ def has_fts5(conn: sqlite3.Connection) -> bool:
     ).fetchone() is not None
 
 
-def connect(data_dir: str | Path) -> sqlite3.Connection:
-    """Open (and create if needed) data/studyhub.db."""
+def connect(data_dir: str | Path, init: bool = True) -> sqlite3.Connection:
+    """Open (and create if needed) data/studyhub.db. init=False skips the schema check, for a server
+    that has already done it once."""
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(data_dir / "studyhub.db")
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    if not init:
+        return conn
     conn.execute("PRAGMA journal_mode = WAL")
+    init_schema(conn)
+    return conn
+
+
+def init_schema(conn: sqlite3.Connection) -> None:
+    """Create missing tables and columns, for the core and for every feature module. Safe to repeat."""
     conn.executescript(SCHEMA)
     try:
         conn.executescript(FTS_SCHEMA)
@@ -191,11 +200,13 @@ def connect(data_dir: str | Path) -> sqlite3.Connection:
         have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in have:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
+    from common.features import setup_schema
+
+    setup_schema(conn)  # tables of the modules in features/
     conn.execute(
         "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
     )
     conn.commit()
-    return conn
 
 
 def get_or_create_course(conn: sqlite3.Connection, name: str) -> int:
