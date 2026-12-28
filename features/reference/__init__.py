@@ -21,8 +21,8 @@ rec.routes(feature, "reference_snippets", {"lang": rec.text(30), "title": rec.te
                                            "notes": rec.text(2000), "pinned": rec.flag()}, "snippets")
 
 
-@feature.migrate
 def seed(conn):
+    """Adds built-ins not added before. Runs on first use, not at startup, so a new database stays empty."""
     done = {r[0] for r in conn.execute("SELECT key FROM reference_seeded")}
     for subject, title, tex, notes in FORMULAS:
         key = f"f:{subject}:{title}"
@@ -38,6 +38,7 @@ def seed(conn):
 
 @feature.get()
 def everything(ctx):
+    seed(ctx.conn)
     return {"formulas": [dict(r) for r in ctx.conn.execute("SELECT * FROM reference_formulas ORDER BY pinned DESC, id")],
             "snippets": [dict(r) for r in ctx.conn.execute("SELECT * FROM reference_snippets ORDER BY pinned DESC, uses DESC, id")]}
 
@@ -49,6 +50,7 @@ def used(ctx, id):
 
 @feature.search
 def search(ctx, q, limit):
+    seed(ctx.conn)
     where, args = match_all(q, "title", "subject", "tex", "notes")
     out = [{"title": r["title"], "url": f"#/reference?id={r['id']}", "snippet": r["notes"], "meta": f"Formula, {r['subject']}", "icon": "sigma"}
            for r in ctx.conn.execute(f"SELECT * FROM reference_formulas WHERE {where} LIMIT ?", [*args, limit])]
@@ -59,6 +61,7 @@ def search(ctx, q, limit):
 
 @feature.tool("find", "Search the formula sheet and code snippets, with full contents.", {"query": {"type": "string"}}, required=["query"])
 def find(ctx, query):
+    seed(ctx.conn)
     where, args = match_all(query, "title", "subject", "tex", "notes")
     f = [dict(r) for r in ctx.conn.execute(f"SELECT * FROM reference_formulas WHERE {where} LIMIT 20", args)]
     where, args = match_all(query, "title", "lang", "code", "notes")

@@ -58,3 +58,4 @@
   .tb-kv { grid-template-columns: 1fr 1fr; gap: 8px; }
   .tb-kmap button { width: 48px; }
 }
+@media (max-width: 760px) { .tb-eq .input { width: 62px; padding: 0 7px; } .tb-eq span { margin: 0 2px; } .tb-eq td { padding: 4px 1px; } }

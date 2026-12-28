@@ -332,6 +332,7 @@ function analyzeLogic(vars, on, dc = []) {
   const off = [];
   for (let m = 0; m < size; m++) if (!on.includes(m) && !dc.includes(m)) off.push(m);
   const s = minimize(n, on, dc), p = minimize(n, off, dc);
+  for (const r of [s, p]) r.terms = [...r.terms].sort((a, b) => a.d - b.d || b.v - a.v);
   return {
     vars, on: [...on].sort((a, b) => a - b), dc: [...dc].sort((a, b) => a - b), off,
     sop: on.length ? s.terms.map((t) => termText(t, vars)).join(" + ") : "0",

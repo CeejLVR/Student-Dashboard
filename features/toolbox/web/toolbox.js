@@ -120,7 +120,7 @@ function floats(el) {
 
 /* ---------- Logic */
 function logic(el) {
-  el.innerHTML = card("logic", "Truth table, K-map and simplifier", inp("x", "Expression", "A'B + AB' + AB", "AB + C'D or (A xor B) & !C") + `<div class="tb-or">or list the minterms</div>` + inp("m", "Minterms", "", "0, 1, 5, 7") + inp("d", "Don't cares", "", "2, 6") + sel("n", "Variables", [2, 3, 4, 5, 6], 4), "NOT is ' or !, AND is AB or &, OR is +, XOR is ^. Tap a K-map cell to cycle 0, 1, X.")
+  el.innerHTML = card("logic", "Truth table, K-map and simplifier", `<div class="tb-wide">${inp("x", "Expression", "A'B + AB' + AB", "AB + C'D or (A xor B) & !C")}</div>` + `<div class="tb-or">or list the minterms</div>` + inp("m", "Minterms", "", "0, 1, 5, 7") + inp("d", "Don't cares", "", "2, 6") + sel("n", "Variables", [2, 3, 4, 5, 6], 4), "NOT is ' or !, AND is AB or &, OR is +, XOR is ^. Tap a K-map cell to cycle 0, 1, X.")
     + card("same", "Are two expressions the same?", inp("a", "First", "(A+B)'") + inp("b", "Second", "A'B'"));
   live(el, "logic", (v, form) => {
     const list = (s) => s.split(/[\s,]+/).filter(Boolean).map((x) => { if (!/^\d+$/.test(x)) throw new Error(`"${x}" is not a minterm number`); return +x; });
