@@ -74,3 +74,4 @@
 .pl-remind .card { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; border-left: 3px solid var(--accent); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
 .pl-remind a { flex: 1; min-width: 0; color: var(--ink); display: grid; } .pl-remind span { font-size: 13px; color: var(--ink-2); }
 @media (max-width: 760px) { .pl-remind { right: 16px; bottom: 84px; } }
+.pl-ev.size::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }

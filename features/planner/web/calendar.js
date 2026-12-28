@@ -66,7 +66,7 @@ async function renderCalendar(el, { params }) {
     body = `<section class="card pl-week"><div class="pl-grid ${n === 1 ? "one" : ""}" style="--n:${n};--hh:${HOUR}px"><div class="pl-dh"></div>${days.map((d) => `<div class="pl-dh ${d === today ? "now" : ""}">${esc(toDate(d).toLocaleDateString([], { weekday: "short", day: "numeric" }))}</div>`).join("")}
       <div class="pl-corner"></div>${days.map((d) => `<div class="pl-ad">${breakOn(d) ? `<span class="faint small">${esc(breakOn(d).title)}</span>` : ""}${allDay(d).map(chip).join("")}</div>`).join("")}
       <div class="pl-hours">${Array.from({ length: 23 }, (_, h) => `<span style="top:${(h + 1) * HOUR}px">${(h + 1) % 12 || 12}${h + 1 < 12 ? "a" : "p"}</span>`).join("")}</div>
-      ${days.map((d) => `<div class="pl-day" data-col="${d}">${timed(d).map((g) => `<button type="button" class="pl-ev ${g.x.type} ${g.x.cancelled ? "off" : ""} ${g.x.done ? "done" : ""}" style="--cc:${colorOf(g.x)};${pos(g)}" data-i="${items.indexOf(g.x)}"><b>${esc(label(g.x))}</b>${hm(g.x.start)}${g.x.location ? ` · ${esc(g.x.location)}` : ""}</button>`).join("")}
+      ${days.map((d) => `<div class="pl-day" data-col="${d}">${timed(d).map((g) => `<button type="button" class="pl-ev ${g.x.type} ${g.x.type === "block" || (g.x.type === "event" && !g.x.recur) ? "size" : ""} ${g.x.cancelled ? "off" : ""} ${g.x.done ? "done" : ""}" style="--cc:${colorOf(g.x)};${pos(g)}" data-i="${items.indexOf(g.x)}"><b>${esc(label(g.x))}</b>${hm(g.x.start)}${g.x.location ? ` · ${esc(g.x.location)}` : ""}</button>`).join("")}
         ${suggestion && d === day ? suggestion.blocks.map((b, i) => `<button type="button" class="pl-ev suggest" style="--cc:var(--accent);${pos({ a: minOf(b.start_at), b: minOf(b.end_at), col: 0, n: 1 })}" data-drop="${i}" title="Tap to leave this out"><b>${esc(b.title)}</b>${hm(b.start_at)}, ${mins(b.minutes)} · ${esc(b.why)}</button>`).join("") : ""}
         ${d === today ? `<div class="pl-nowline" style="top:${((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR}px"></div>` : ""}</div>`).join("")}</div></section>`;
   }
@@ -106,11 +106,18 @@ async function renderCalendar(el, { params }) {
   el.addEventListener("pointerdown", (e) => {
     const b = e.target.closest(".pl-ev[data-i]"); if (!b || e.button || e.pointerType !== "mouse") return;
     const x = items[+b.dataset.i]; if (!(x.type === "block" || (x.type === "event" && !x.recur)) || x.start.slice(0, 10) !== x.end.slice(0, 10)) return;
-    const len = minOf(x.end) - minOf(x.start), grab = e.clientY - b.getBoundingClientRect().top, sx = e.clientX, sy = e.clientY;
+    const len = minOf(x.end) - minOf(x.start), grab = e.clientY - b.getBoundingClientRect().top, sx = e.clientX, sy = e.clientY, resize = b.getBoundingClientRect().bottom - e.clientY < 9;
     let to = null;
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-      moved = true; b.style.pointerEvents = "none";
+      moved = true;
+      if (resize) { // the bottom edge changes the length, in 15 minute steps
+        const end = Math.min(1439, Math.max(minOf(x.start) + 15, Math.round((minOf(x.end) + ((ev.clientY - sy) / HOUR) * 60) / 15) * 15));
+        b.style.height = `${((end - minOf(x.start)) / 60) * HOUR - 2}px`;
+        to = { start_at: x.start, end_at: at(x.start.slice(0, 10), end) };
+        return;
+      }
+      b.style.pointerEvents = "none";
       const c = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".pl-day"); if (!c) return;
       const m = Math.max(0, Math.min(1439 - len, Math.round((((ev.clientY - grab - c.getBoundingClientRect().top) / HOUR) * 60) / 15) * 15));
       c.appendChild(b); Object.assign(b.style, { top: `${(m / 60) * HOUR}px`, left: "0", width: "calc(100% - 3px)" });
