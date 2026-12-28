@@ -1,0 +1,3 @@
+STUDY FEATURE: where it stands (keep this updated)
+Written so far: schema, cards (py-fsrs), topics, exams, quiz + mistakes, focus timer (study/*.py).
+Next: planner, stats, Anki import/export, features/study page, tests.
