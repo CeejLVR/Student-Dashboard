@@ -71,7 +71,9 @@ a.chip[aria-current="true"] { background: var(--ink); color: var(--surface); }
 .w-tools { display: none; }
 .editing .widget { cursor: grab; }
 .editing .widget > section { outline: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; border-radius: var(--radius); }
-.editing .w-tools { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--surface-2); font-size: 13px; flex-wrap: wrap; }
+.editing .w-tools { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--surface-2); font-size: 13px; }
+.w-tools b { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-tools button { flex: none; white-space: nowrap; }
 .editing .w-title { display: none; }
 .editing .w-body { pointer-events: none; opacity: .75; }
 .w-tools button { height: 30px; min-width: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 12.5px; display: grid; place-items: center; }
