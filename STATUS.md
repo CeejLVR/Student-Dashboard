@@ -27,7 +27,7 @@ Feature modules: see "Features combined" below. Per-part hand-off notes: docs/ha
 | Notes and inbox (PR 8) | Combined |
 | Planner: tasks, projects, calendar, habits, goals, review (PR 9) | Combined |
 | Study: flashcards, quizzes, timer, planner | Not combined yet |
-| Tools: calculators, launcher, money, internships, grades | Not combined yet |
+| Tools: engineering toolbox, formulas, grades and GPA, launcher, money, internships (PR 10) | Combined |
 
 ## Dashboard (front end)
 
