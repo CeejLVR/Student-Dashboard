@@ -94,6 +94,12 @@ def test_http_server_routes_and_originals_untouched(demo):
         data = json.loads(get("/api/search?q=AMAT").read())
         item = data["results"][0]["item_id"]
         assert get(f"/files/{item}").read()[:4] == b"%PDF"
+        page = lib / "saved page.html"
+        page.write_text("<script>fetch('/api/settings')</script>")
+        conn.execute("INSERT INTO items(course_id, type, path, sha256) VALUES (1, 'web', ?, 'x')", (str(page),))
+        conn.commit()
+        saved = conn.execute("SELECT id FROM items WHERE type = 'web'").fetchone()[0]
+        assert get(f"/files/{saved}").headers["Content-Security-Policy"] == "sandbox"
         assert get(f"/thumb/{item}/1.png").read()[:8] == b"\x89PNG\r\n\x1a\n"
         for bad in ("/static/../server.py", "/files/99999", "/thumb/1/999.png", "/api/nope"):
             with pytest.raises(urllib.error.HTTPError) as e:

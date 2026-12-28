@@ -234,8 +234,10 @@ const Hub = (() => {
       } },
       { id: "stats", title: "Summary tiles", icon: "spark", size: "xl", default: true, bare: true, async render(el) {
         const o = await overview();
+        // The study module knows the daily new-card limit; the core count doesn't.
+        const cards = PAGES.study.feature ? await api("/api/study/decks").then((d) => d.due.total, () => o.cards_due) : o.cards_due;
         el.innerHTML = `<div class="stats">${stat("tracker", "Due this week", o.due_this_week, `${o.upcoming.filter((d) => d.overdue).length} overdue`)}
-          ${stat("cards", "Cards to review", o.cards_due, o.cards_due ? `about ${Math.max(1, Math.round(o.cards_due * 0.6))} min` : "all caught up")}
+          ${stat("cards", "Cards to review", cards, cards ? `about ${Math.max(1, Math.round(cards * 0.6))} min` : "all caught up")}
           ${stat("file", "Indexed", `${o.counts.files}<small>files</small>`, `${o.counts.pages} pages · ${o.counts.chunks} passages`)}
           ${stat("cloud", "Cloud models", o.cloud.enabled ? "On" : "Off", `${o.cloud.provider === "api" ? "via API key" : "via Claude Code"} · ${plural(o.cloud.calls, "call")} this month`)}</div>`;
       } },

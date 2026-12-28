@@ -45,6 +45,12 @@ def index_html() -> bytes:
         "<!-- feature scripts -->", "\n  ".join(js)).encode()
 
 
+def sandbox(is_pdf: bool) -> dict:
+    """Saved web pages and uploads must not run scripts here, where they could read everything in the
+    app. PDFs are left out because the browser's own viewer doesn't open in a sandbox."""
+    return {} if is_pdf else {"Content-Security-Policy": "sandbox"}
+
+
 def host_allowed(host: str) -> bool:
     """Only answer to this PC's own names and IP addresses, so a web page whose domain is pointed at
     127.0.0.1 can't read the dashboard."""
@@ -137,9 +143,10 @@ def make_handler(app: App):
             self._send(status, json.dumps(data, default=str).encode(), "application/json; charset=utf-8",
                        {"Cache-Control": "no-store"})
 
-        def _file(self, path: Path, ctype: str | None = None, cache: str = "no-cache") -> None:
+        def _file(self, path: Path, ctype: str | None = None, cache: str = "no-cache",
+                  extra: dict | None = None) -> None:
             ctype = ctype or TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-            self._send(200, path.read_bytes(), ctype, {"Cache-Control": cache})
+            self._send(200, path.read_bytes(), ctype, {"Cache-Control": cache, **(extra or {})})
 
         def _raw(self, limit: int) -> bytes:
             n = int(self.headers.get("Content-Length") or 0)
@@ -197,7 +204,7 @@ def make_handler(app: App):
                 if method == "GET" and parts[0] == "files" and len(parts) == 2 and parts[1].isdigit():
                     row = conn.execute("SELECT path FROM items WHERE id = ?", (int(parts[1]),)).fetchone()
                     if row and Path(row["path"]).is_file():
-                        return self._file(Path(row["path"]))
+                        return self._file(Path(row["path"]), extra=sandbox(Path(row["path"]).suffix.lower() == ".pdf"))
                 if method == "GET" and parts[0] == "thumb" and len(parts) == 3 and parts[1].isdigit():
                     page = parts[2].removesuffix(".png")
                     if page.isdigit():
@@ -238,7 +245,7 @@ def make_handler(app: App):
                 if isinstance(out, mods.Response):
                     body = out.body.read_bytes() if isinstance(out.body, Path) else out.body
                     self._send(out.status, body.encode() if isinstance(body, str) else body, out.content_type,
-                               {"Cache-Control": "no-store", **out.headers})
+                               {"Cache-Control": "no-store", **sandbox("pdf" in out.content_type), **out.headers})
                 else:
                     self._json({"ok": True} if out is None else out)
             finally:
