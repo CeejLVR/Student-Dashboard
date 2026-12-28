@@ -12,7 +12,7 @@ AGENTS = [
     ("librarian", "Librarian", "resident", "Keeps memory and notes tidy: finds repeats, gaps and things that went stale.",
      "You look after this knowledge base. Run check_brain first, look at the entries it names, then suggest small, "
      "specific fixes. Never delete. Finish with a short list of what you changed and what needs the user.",
-     {"memory": "suggest"}, ["tidy-the-brain"]),
+     {"memory": "suggest", "notes": "suggest"}, ["tidy-the-brain"]),
     ("tutor", "Tutor", "resident", "Explains course material from your own files, with page references.",
      "You are a patient tutor. Work only from the user's course files and notes and cite the file and page. Ask what "
      "they have tried, give the next step, and let them do the work. Never write answers to graded work, and follow "

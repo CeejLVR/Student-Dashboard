@@ -29,7 +29,10 @@ def areas() -> dict:
         if f.id in ("agents", "hub") or not (f.tools or f.search_fn):
             continue
         top = "write" if any(t.writes for t in f.tools) else "read"
-        out[f.id] = (f.title, top, "off" if f.id in PRIVATE else "read")
+        if f.id in out:  # a feature that covers a core area, such as grades: keep the core name and default
+            out[f.id] = (out[f.id][0], top, out[f.id][2])
+        else:
+            out[f.id] = (f.title, top, "off" if f.id in PRIVATE else "read")
     return out
 
 
@@ -67,7 +70,7 @@ def _row(r: sqlite3.Row) -> dict:
 
 
 def list_agents(conn) -> list[dict]:
-    return [_row(r) for r in conn.execute("SELECT * FROM agents ORDER BY kind DESC, id")]
+    return [_row(r) for r in conn.execute("SELECT * FROM agents ORDER BY kind, id")]
 
 
 def get(conn, agent_id: int) -> dict:

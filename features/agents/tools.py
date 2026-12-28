@@ -160,6 +160,14 @@ def profile(conn) -> dict:
 
 # ---------------------------------------------------------------- the tools
 
+def planner(s: Session, action: str, **args):
+    """Ask the planning feature, if it's installed and this agent may read it. None otherwise."""
+    tool = mods.agent_tools().get(f"planner.{action}")
+    if not tool or not access.can(s.agent, "planner"):
+        return None
+    return tool.handler(mods.Ctx(s.conn, s.cfg, feature="planner"), **args)
+
+
 def start_here(s: Session) -> str:
     c, a, p = s.conn, s.agent, profile(s.conn)
     out = [f"You are connected to Study Hub as {a['name']}. Now: {datetime.now():%A %Y-%m-%d %H:%M} (the user's local time)."]
@@ -179,6 +187,11 @@ def start_here(s: Session) -> str:
         if fs:
             out.append("## Project folders (use project for the full picture)\n" + "\n".join(
                 f"- {f['ref']} {f['name']}" + (f": {one_line(f['summary'])}" if f["summary"] else "") for f in fs))
+        ps = planner(s, "list_projects")
+        ps = ps.get("items") or ps.get("projects") if isinstance(ps, dict) else ps
+        if ps:
+            out.append("## Projects (use project for the full picture)\n" + source("projects", "\n".join(
+                f"- project:{p['id']} {p.get('name') or p.get('title')} ({p.get('status') or 'active'})" for p in ps[:30])))
         hs = handoffs(c, None)
         if hs:
             out.append("## Where recent sessions stopped\n" + source("hand-offs", "\n".join(
@@ -295,6 +308,7 @@ def project(s: Session, ref: str) -> str:
     linked = [f for f in folders.list_all(c) if f["ref"] == ref or f["project_ref"] == ref]
     if ref.startswith("folder:") and not linked:
         raise ValueError(f"no connected folder {ref}")
+    planned = {ref} if ref.startswith("project:") else {f["project_ref"] for f in linked if f["project_ref"]}
     abouts = {ref, *(f["ref"] for f in linked), *(f["project_ref"] for f in linked if f["project_ref"])}
     out = []
     for f in linked:
@@ -303,6 +317,10 @@ def project(s: Session, ref: str) -> str:
                    + (f"\nSummary: {f['summary']}" if f["summary"] else "")
                    + (f"\nRepo: {g.get('url', 'local only')}, branch {g.get('branch', '?')}" if g else "")
                    + (f"\nLast commit seen: {g['last_change'][:10]} {source('git', g['last_message'])}" if g.get("last_message") else ""))
+    for x in sorted(planned):
+        p = planner(s, "get_project", id=int(x.split(":")[1]))
+        if p:
+            out.append(f"## {x}: plan and tasks\n" + source(x, clip(as_text(p), 6000)))
     hs = [h for x in sorted(abouts) for h in handoffs(c, x, 3)]
     if hs:
         out.append("## Where it was left\n" + source("hand-offs", "\n\n".join(
