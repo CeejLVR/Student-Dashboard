@@ -18,11 +18,11 @@ NOT TESTED
 - Real Supernote files (only a made-up one), and handwriting transcription with real Claude Code.
 - Windows itself, including the Microsoft Office conversion (convert.py, _office_pdf).
 - The bookmarklet on real sites. Sites that cut off pop-ups fall back to fetching the page by address.
-- Epub and old Office formats (.doc, .ppt).
+- Old Office formats (.doc, .ppt).
 
 LEFT TO DO
-- The older search and chat pages still open the raw file at /files/<id>. They should open #/library/<id>?page=N,
-  and /thumb should draw from lib_files.view_path for files that aren't PDFs.
+- Search and chat page thumbnails (/thumb in web/server.py) only work for PDFs. They should draw from
+  lib_files.view_path when it is set.
 - "General" is stored as a course, so it also appears in the Tracker's course list.
 - Large imports run one file at a time while the page is open; there is no background queue.
 - Ideas: make a flashcard from a highlight, send a highlight to a note, iPhone HEIC photos.
