@@ -232,6 +232,17 @@ const Hub = (() => {
         el.innerHTML = `<form class="askbox">${icon("search")}<input class="input" name="q" aria-label="Search everything" placeholder="Search your notes, tasks and course files" autocomplete="off"><button class="btn primary">Search</button></form>`;
         $("form", el).addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) go(`#/search?q=${encodeURIComponent(q)}`); });
       } },
+      { id: "start", title: "Getting started", icon: "check", size: "xl", default: true, async render(el) {
+        // Shown until the basics are done, then it takes itself off the page.
+        const o = await overview(), done = await Promise.all([
+          o.courses.some((c) => c.name !== "General"), o.counts.files > 0,
+          api("/api/notes?limit=1").then((r) => r.notes.length > 0, () => false), o.upcoming.length > 0]);
+        const card = el.closest(".widget");
+        if (done.every(Boolean)) { if (!card.closest(".editing")) card.remove(); else el.innerHTML = `<div class="empty">All done. This card hides itself.</div>`; return; }
+        const steps = [["Add your courses", "Or import a syllabus and get its deadlines too", "#/tracker"], ["Add your course files", "PDFs, slides and documents become searchable", "#/library"],
+                       ["Write a first note", "Alt+C works from any page", "#/notes"], ["Add a deadline", "It shows up here and on the calendar", "#/tracker"]];
+        el.innerHTML = `<div class="steps">${steps.map(([t, sub, url], i) => `<a href="${url}" class="step ${done[i] ? "done" : ""}"><span>${done[i] ? icon("check") : i + 1}</span><div><b>${t}</b><small>${sub}</small></div></a>`).join("")}</div>`;
+      } },
       { id: "stats", title: "Summary tiles", icon: "spark", size: "xl", default: true, bare: true, async render(el) {
         const o = await overview();
         // The study module knows the daily new-card limit; the core count doesn't.
@@ -272,7 +283,7 @@ const Hub = (() => {
     return { message: "" };
   }
   // The first-run layout: what's next at the top, wide cards beside narrow ones so there are no holes.
-  const FIRST = [["ask", "xl"], ["stats", "xl"], ["upcoming", "l"], ["planner.today", "s"], ["planner.agenda", "s"], ["courses", "l"],
+  const FIRST = [["ask", "xl"], ["start", "xl"], ["stats", "xl"], ["upcoming", "l"], ["planner.today", "s"], ["planner.agenda", "s"], ["courses", "l"],
                  ["planner.habits", "s"], ["links.pinned", "s"], ["library.reading", "s"], ["notes.recent", "s"]];
   function defaultLayout() {
     const on = [...WIDGETS.values()].filter((w) => w.default && !(w.id === "plan" && WIDGETS.has("planner.agenda"))); // the schedule includes the study plan
