@@ -1,0 +1,7 @@
+EVERYDAY AND ENGINEERING TOOLS: WHERE THIS LEFT OFF
+Branch: claude/project-thread-cde9zb (pull request into claude/project-thread-w5rffs)
+Modules: features/toolbox, reference, grades, links, money, career. Shared helper: common/records.py.
+
+IN PROGRESS
+- Server side of links, money, career, grades and the calculator engine are written.
+- Pages (web/*.js) and the formula and snippet library are next.
