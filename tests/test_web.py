@@ -15,7 +15,8 @@ from web.server import App, make_handler
 
 
 @pytest.fixture
-def demo(tmp_path):
+def demo(tmp_path, monkeypatch):
+    monkeypatch.setattr("common.features._loaded", {})  # core only: modules bring their own samples and tests
     cfg = load_config()
     cfg["search"]["mode"] = "keyword"
     cfg["models"]["ollama_url"] = "http://127.0.0.1:9"  # never reach a real Ollama in tests

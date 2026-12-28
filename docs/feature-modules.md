@@ -49,6 +49,7 @@ const { esc, api, post, del, toast, icon, dialog, field } = Hub;
 Hub.feature("snippets", {
   icons: { snip: '<path d="..."/>' },     // 24x24 stroke paths, then usable by name
   pages: [{ id: "snippets", title: "Snippets", icon: "snip", group: "tools",   // plan | study | knowledge | tools
+            nav: true,                     // false = opened only by links (a reader, an editor)
             badge: async () => 3,          // optional count in the navigation
             async render(el, { params, path }) {   // #/snippets/5?tag=x -> path ["5"], params.get("tag")
               el.innerHTML = `...`;

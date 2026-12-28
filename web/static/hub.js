@@ -80,7 +80,7 @@ const Hub = (() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const all = [
       ...[...ACTIONS.values()].map((a) => ({ title: a.title, sub: "Action", icon: a.icon, run: a.run, text: `${a.title} ${a.keywords}` })),
-      ...Object.entries(PAGES).map(([id, p]) => ({ title: p.title, sub: "Page", icon: p.icon, run: () => go(`#/${id}`), text: `${p.title} go to ${id}` })),
+      ...Object.entries(PAGES).filter(([, p]) => p.nav !== false).map(([id, p]) => ({ title: p.title, sub: "Page", icon: p.icon, run: () => go(`#/${id}`), text: `${p.title} go to ${id}` })),
     ];
     if (!words.length) return all;
     return all.map((c) => ({ ...c, s: score(c.text, words) })).filter((c) => c.s >= 0).sort((a, b) => b.s - a.s);
