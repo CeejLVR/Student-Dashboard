@@ -8,7 +8,7 @@ Local study hub for Christian (UB CompEng junior, Windows, RTX 2060 Super 8 GB):
 over all course material, then tracker, chat, Supernote, study planner, audio (plan's Build order).
 
 ## Current phase
-Phase 1 built (not yet run on real files). Phase 2 Tracker built in parallel (PR 4, tested with mock
+All features combined in PR 5 (2026-12-28), see STATUS.md. Phase 1 built (not yet run on real files). Phase 2 Tracker built in parallel (PR 4, tested with mock
 cloud and mock calendar; not yet run against real Google or a real syllabus).
 
 ## Dashboard (web/)
