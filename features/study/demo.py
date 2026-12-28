@@ -45,7 +45,7 @@ def seed(ctx) -> None:
     for cid in ids[6:]:
         for day in (9, 8, 5):
             cards.review(conn, cid, rng.choice([3, 3, 4]), rng.randint(4, 15), now=now - timedelta(days=day))
-    courses = {r["code"]: r["id"] for r in conn.execute("SELECT id, code FROM courses")}
+    courses = {r["code"]: r["id"] for r in conn.execute("SELECT id, code FROM courses WHERE code IN ('CSE 341', 'MTH 306', 'EE 202', 'CSE 331')")}
     for back in range(1, 45):
         if rng.random() < 0.25 and back > 4:
             continue

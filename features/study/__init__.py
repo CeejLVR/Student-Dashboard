@@ -77,6 +77,11 @@ def note_new(ctx):
     return cards.save_note(ctx.conn, ctx.cfg, ctx.body)
 
 
+@feature.get("notes/<int:id>")
+def note_get(ctx, id):
+    return cards.get_note(ctx.conn, id)
+
+
 @feature.post("notes/<int:id>")
 def note_edit(ctx, id):
     return cards.save_note(ctx.conn, ctx.cfg, ctx.body, id)

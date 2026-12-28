@@ -162,6 +162,13 @@ def save_note(conn, cfg, data: dict, note_id: int | None = None, now: datetime |
     return {"id": note_id, "cards": ids, **f}
 
 
+def get_note(conn, note_id: int) -> dict:
+    r = conn.execute("SELECT * FROM study_notes WHERE id = ?", (note_id,)).fetchone()
+    if not r:
+        raise KeyError(f"card note {note_id}")
+    return {**dict(r), "masks": json.loads(r["masks"] or "null")}
+
+
 def delete_notes(conn, note_ids: list[int]) -> dict:
     n = 0
     for i in note_ids:
