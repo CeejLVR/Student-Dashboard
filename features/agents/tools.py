@@ -100,6 +100,8 @@ class Session:
         if missing or extra:
             raise ValueError(f"missing: {', '.join(missing)}" if missing else f"unknown argument: {', '.join(extra)}")
         if tool.writes:
+            if "author" in tool.params:  # note history must say who really wrote it
+                args = {**args, "author": self.agent["name"]}
             said = "; ".join(f"{k}: {str(v)[:80]}" for k, v in args.items())
             return self.write(area, f"tool:{tool.name}", args, f"{access.areas()[area][0]}: {tool.name.split('.')[1]} ({said})")
         access.need(self.agent, area)

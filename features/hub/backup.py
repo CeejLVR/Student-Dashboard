@@ -9,11 +9,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import shutil
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
@@ -97,21 +99,25 @@ def _safe_member(name: str, allowed: list[str]) -> PurePosixPath | None:
 
 
 def restore(conn: sqlite3.Connection, data_dir: Path, zip_path: Path) -> dict:
+    """Everything is unpacked and checked before anything live is touched, so a bad backup changes nothing."""
     data_dir = Path(data_dir)
     if not zipfile.is_zipfile(zip_path):
         raise ValueError("that file is not a Study Hub backup")
-    with zipfile.ZipFile(zip_path) as z, tempfile.TemporaryDirectory(dir=folder(data_dir)) as tmp:
-        names = set(z.namelist())
-        if not {"manifest.json", "studyhub.db"} <= names:
-            raise ValueError("that file is not a Study Hub backup")
-        manifest = json.loads(z.read("manifest.json"))
-        if manifest.get("app") != "study-hub":
-            raise ValueError("that file is not a Study Hub backup")
-        if int(manifest.get("schema_version", 0)) > SCHEMA_VERSION:
-            raise ValueError("that backup is from a newer version of Study Hub. Update the app first.")
-        copy = Path(tmp) / "studyhub.db"
-        with z.open("studyhub.db") as src, open(copy, "wb") as dst:
-            shutil.copyfileobj(src, dst)
+    with tempfile.TemporaryDirectory(dir=folder(data_dir)) as tmp:
+        copy, staged = Path(tmp) / "studyhub.db", []
+        try:
+            with zipfile.ZipFile(zip_path) as z:
+                manifest = _manifest(z)
+                _unpack(z, "studyhub.db", copy)
+                allowed = file_folders()
+                for info in z.infolist():
+                    rel = _safe_member(info.filename, allowed)
+                    if rel is not None and not info.is_dir():
+                        part = Path(tmp) / f"file-{len(staged)}"
+                        _unpack(z, info, part)  # reading to the end also checks the checksum
+                        staged.append((part, rel))
+        except (zipfile.BadZipFile, zlib.error, EOFError):
+            raise ValueError("that backup is damaged, so nothing was changed")
         saved = sqlite3.connect(copy)
         try:
             try:
@@ -125,19 +131,33 @@ def restore(conn: sqlite3.Connection, data_dir: Path, zip_path: Path) -> dict:
             saved.backup(conn)
         finally:
             saved.close()
-        files = 0
-        allowed = file_folders()
-        for info in z.infolist():
-            rel = _safe_member(info.filename, allowed)
-            if rel is None or info.is_dir():
-                continue
+        init_schema(conn)  # an older backup gets today's tables
+        skipped = []
+        for part, rel in staged:
             target = data_dir / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(info) as src, open(target, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-            files += 1
-    init_schema(conn)  # an older backup gets today's tables
-    return {"restored_from": manifest.get("created_at"), "files": files, "safety_backup": safety.name}
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(part, target)
+            except OSError:  # open in another program: Windows won't replace it
+                skipped.append(rel.as_posix())
+    return {"restored_from": manifest.get("created_at"), "files": len(staged) - len(skipped), "skipped": skipped,
+            "safety_backup": safety.name}
+
+
+def _manifest(z: zipfile.ZipFile) -> dict:
+    if not {"manifest.json", "studyhub.db"} <= set(z.namelist()):
+        raise ValueError("that file is not a Study Hub backup")
+    manifest = json.loads(z.read("manifest.json"))
+    if manifest.get("app") != "study-hub":
+        raise ValueError("that file is not a Study Hub backup")
+    if int(manifest.get("schema_version", 0)) > SCHEMA_VERSION:
+        raise ValueError("that backup is from a newer version of Study Hub. Update the app first.")
+    return manifest
+
+
+def _unpack(z: zipfile.ZipFile, member, target: Path) -> None:
+    with z.open(member) as src, open(target, "wb") as dst:
+        shutil.copyfileobj(src, dst)
 
 
 def _tables(conn: sqlite3.Connection) -> list[str]:

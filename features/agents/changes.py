@@ -149,11 +149,13 @@ def decide(conn, cfg, change_id: int, approve: bool, edited: dict | None = None)
     """Your answer to a suggestion. You can correct the text before approving."""
     c = get(conn, change_id)
     data = {**json.loads(c["payload"]), **(edited or {})}
+    claimed = False
     try:
         # Claim it first, so two clicks can't do it twice.
         if not conn.execute("UPDATE agent_changes SET status = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
                             ("applied" if approve else "rejected", now(), change_id)).rowcount:
             raise ValueError(f"this was already {c['status']}")
+        claimed = True
         if approve:
             check(conn, c["action"], data)
             with recorded(conn) as rows:
@@ -166,6 +168,10 @@ def decide(conn, cfg, change_id: int, approve: bool, edited: dict | None = None)
         conn.commit()
     except BaseException:
         conn.rollback()
+        # Some features save as they go, which also saves the claim above. Put the suggestion back in the queue.
+        if claimed:
+            conn.execute("UPDATE agent_changes SET status = 'pending', decided_at = NULL WHERE id = ?", (change_id,))
+            conn.commit()
         raise
     return get(conn, change_id)
 

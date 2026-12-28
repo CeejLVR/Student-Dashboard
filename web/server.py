@@ -30,8 +30,9 @@ TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
          ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
          ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
-# Content types another web page can post without asking first (CORS "simple" requests).
-SIMPLE_TYPES = ("", "text/plain", "multipart/form-data", "application/x-www-form-urlencoded")
+# The only content types a POST may have. Other web pages can send some types without asking first (forms,
+# but also browser reports and link pings), so anything not listed here is refused.
+POST_TYPES = ("application/json", "application/pdf", "application/zip", "application/octet-stream")
 
 
 def index_html() -> bytes:
@@ -63,6 +64,15 @@ def host_allowed(host: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def from_this_app(headers) -> bool:
+    """False when the browser says another web page sent the request. Programs that aren't browsers send
+    neither header."""
+    origin, site = headers.get("Origin"), headers.get("Sec-Fetch-Site")
+    if origin is not None and urlparse(origin).netloc.lower() != (headers.get("Host") or "").lower():
+        return False
+    return site in (None, "same-origin", "none")
 
 
 class App:
@@ -180,14 +190,16 @@ def make_handler(app: App):
             if not host_allowed(self.headers.get("Host") or ""):
                 return self._json({"error": "open the dashboard at http://127.0.0.1 or the PC's IP address"}, 403)
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if method == "POST" and ctype in SIMPLE_TYPES:
-                # Any other content type forces a CORS preflight, which this server never answers, so
-                # other web pages open in the browser cannot post to the dashboard.
+            if method != "GET" and not from_this_app(self.headers):
+                return self._json({"error": "only the dashboard's own page can change things"}, 403)
+            if method == "POST" and ctype not in POST_TYPES:
                 return self._json({"error": "POST needs Content-Type application/json"}, 415)
             conn = app.db()
             try:
                 if method == "GET" and (not parts or parts == ["index.html"]):
-                    return self._send(200, index_html(), TYPES[".html"], {"Cache-Control": "no-cache"})
+                    return self._send(200, index_html(), TYPES[".html"], {
+                        "Cache-Control": "no-cache",
+                        "Content-Security-Policy": "frame-ancestors 'self'"})  # no hidden copy inside another site
                 if method == "GET" and parts[0] == "static" and len(parts) == 2:
                     f = (STATIC / parts[1]).resolve()
                     if f.parent == STATIC and f.is_file():

@@ -1,0 +1,29 @@
+REVIEW: WHERE THIS LEFT OFF (2026-12-28, 3:54 PM New York)
+Branch: claude/project-thread-ri6qes, PR into claude/project-thread-w5rffs. Reviewed at commit 772880f.
+PRs 15, 16 and 17 were still open then and have NOT been reviewed.
+
+FIXED (tests in tests/test_review_fixes.py, each failed before its fix)
+1. Another website could trigger actions in the running app. Shown in Chromium: just opening a page on another
+   address moved a note to the trash, through a CSP report. Changes now need the app's own page and a listed
+   content type, and the app can't be shown inside another site.
+2. Restoring a backup with a damaged or locked file swapped the database, then stopped halfway. Now everything
+   is unpacked and checked first; a file Windows won't replace is skipped and named in the result.
+3. Approving an agent's note edit after the note had changed marked it approved with nothing saved. It now stays
+   in the queue.
+4. An agent could sign a note edit as "me" in the version history. It is now always the agent's own name.
+
+CHECKED BY READING, NO PROBLEM FOUND
+- DNS rebinding (Host check), feature file and backup paths, zip import, Anki import, Markdown, card and quiz
+  text, launcher and internship links, sandbox on uploaded files, agent access checks and undo.
+
+NOT FIXED, LESS SERIOUS
+- features/library/clip.py checks that an address is public, then looks it up again to fetch it. A hostile site
+  could change its answer in between and reach something on the home network. Fix: connect to the checked address.
+- Approving an agent's "save page" keeps the database locked while the page downloads, so another save at that
+  moment can fail with "database is locked". Fix: fetch before claiming the suggestion.
+- Undoing an agent's change does not remove files it saved to disk (already noted in changes.py).
+- With --host 0.0.0.0 there is still no password: anyone on that network can use the app.
+
+NEXT
+- Review PRs 15 to 17, then the two fixes above.
+- The restore and locked-file fix was tested on Linux with a simulated lock, not on Windows.

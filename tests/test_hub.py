@@ -40,7 +40,7 @@ def site(tmp_path, example):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
-    call.data_dir = tmp_path / "data"
+    call.data_dir, call.base = tmp_path / "data", base
     yield call
     httpd.shutdown()
     httpd.server_close()

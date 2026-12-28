@@ -31,8 +31,9 @@ cloud and mock calendar; not yet run against real Google or a real syllabus).
 - web/static/hub.js: registry, navigation, palette, capture, search page, Today widgets, backup screen.
   `route()` gives each page its own element, so a slow page can't draw over the next one.
 - Database connections: tables are checked once per server start, then one plain connection per request.
-- Requests: Host must be localhost, this PC's name or an IP (blocks DNS rebinding); POSTs with a
-  form-style content type are refused (blocks cross-site posts).
+- Requests: Host must be localhost, this PC's name or an IP (blocks DNS rebinding); anything that changes
+  data must come from the app's own page (Origin / Sec-Fetch-Site) with a content type in POST_TYPES. A list of
+  refused types is not enough: browsers also send csp-report and ping posts to other sites unasked.
 - Backups: data/backups/*.zip, one automatic per day (last 7 kept), restore copies through SQLite's backup
   API (Windows can't replace an open file) and always makes a safety backup first. Tokens are not included.
 

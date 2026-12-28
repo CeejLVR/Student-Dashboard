@@ -407,15 +407,14 @@ const Hub = (() => {
       ${errors.length ? `<div class="set-row"><div class="notice policy">${icon("alert")}<div><b>Some features didn't load:</b><br>${errors.map(([k, v]) => `${esc(k)}: ${esc(v)}`).join("<br>")}</div></div></div>` : ""}`;
     const guard = (fn) => async (e) => { try { await fn(e); } catch (err) { toast(err.message); } };
     const ask = () => confirmDialog("Restore this backup?", "Everything in Study Hub goes back to how it was in this backup. What you have now is backed up first, so you can undo it.", "Restore");
-    const restored = () => { localStorage.removeItem(LS_KEY); toast("Restored. Reloading…"); setTimeout(() => location.reload(), 900); };
+    const restored = (r) => { const n = r.skipped.length; localStorage.removeItem(LS_KEY); toast(n ? `Restored, but ${plural(n, "file")} couldn't be replaced because another program has it open. Close it and restore again.` : "Restored. Reloading…"); setTimeout(() => location.reload(), n ? 8000 : 900); };
     $("[data-now]", sec).addEventListener("click", guard(backupNow));
-    sec.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", guard(async () => { if (await ask()) { await post(`/api/hub/backups/${encodeURIComponent(b.dataset.restore)}/restore`, {}); restored(); } })));
+    sec.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", guard(async () => { if (await ask()) { restored(await post(`/api/hub/backups/${encodeURIComponent(b.dataset.restore)}/restore`, {})); } })));
     sec.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", guard(async () => { if (await confirmDialog("Delete this backup?", "The zip file is removed from your PC.", "Delete")) { await del(`/api/hub/backups/${encodeURIComponent(b.dataset.del)}`); renderBackup(sec); } })));
     $("[data-file]", sec).addEventListener("change", guard(async (e) => {
       const file = e.target.files[0]; e.target.value = "";
       if (!file || !(await ask())) return;
-      await api("/api/hub/restore", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
-      restored();
+      restored(await api("/api/hub/restore", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file }));
     }));
   }
   function renderFeatureSettings(el) {
