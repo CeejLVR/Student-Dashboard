@@ -135,7 +135,7 @@ def _free(conn, day: datetime, p: dict, now: datetime, keep: list, taken: list) 
     """Free [start, end] pieces of a day's study windows, minus kept blocks, commitments and timed exams."""
     gap = timedelta(minutes=p["gap_min"])
     pieces = [[day + timedelta(minutes=a), day + timedelta(minutes=b)] for a, b in parse_windows(p["windows"][str(day.weekday())])]
-    soon = now + timedelta(minutes=(5 - now.minute % 5) % 5)
+    soon = now.replace(second=0, microsecond=0) + timedelta(minutes=5 - now.minute % 5)  # next five-minute mark
     busy = [(parse_dt(s["planned_start"]) - gap, parse_dt(s["planned_end"]) + gap) for s in keep]
     busy += [(x["start"] - gap, x["end"] + gap) for x in taken]
     for e in conn.execute("SELECT exam_at, duration_min FROM exams WHERE exam_at LIKE ?", (day.date().isoformat() + "T%",)):

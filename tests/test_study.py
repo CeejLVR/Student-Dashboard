@@ -310,3 +310,10 @@ def test_estimates_learn_from_finished_work(db):
     focus.log(conn, {"assignment_id": 2, "minutes": 90})
     work = {w["assignment_id"]: w for w in planner.assignment_work(conn, NOW)}
     assert work[3]["estimate"] == 80 and work[3]["learned"] and work[4]["estimate"] == 180
+
+
+def test_plan_starts_on_five_minute_marks(db):
+    conn, _ = db
+    _work(conn)
+    planner.replan(conn, datetime(2027, 2, 1, 16, 22, 41))
+    assert planner.sessions(conn, NOW, NOW + timedelta(days=1))[0]["planned_start"] == "2027-02-01T16:25:00"
