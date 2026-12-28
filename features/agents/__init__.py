@@ -183,9 +183,12 @@ def skill_file(ctx, name):
 
 @feature.get("folders")
 def get_folders(ctx):
+    from common.features import Ctx, agent_tools
     from features.agents.tools import handoffs
 
-    return {"items": [{**f, "git": folders.git_info(f), "docs": [folders.doc_name(f, d) for d in folders.docs(f)],
+    tool = agent_tools().get("planner.list_projects")
+    projects = tool.handler(Ctx(ctx.conn, ctx.cfg, feature="planner")) if tool else []
+    return {"projects": [{"ref": f"project:{p['id']}", "name": p["name"]} for p in projects], "items": [{**f, "git": folders.git_info(f), "docs": [folders.doc_name(f, d) for d in folders.docs(f)],
                        "memories": len(memory.current(ctx.conn, f["ref"])), "handoffs": handoffs(ctx.conn, f["ref"])}
                       for f in folders.list_all(ctx.conn)]}
 

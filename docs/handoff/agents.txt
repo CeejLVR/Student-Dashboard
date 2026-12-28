@@ -12,7 +12,6 @@ NOT TESTED YET
 - The Connect command on Windows. It should work as is; check with `claude mcp list`.
 
 LEFT TO BUILD
-- Linking a project folder to a planner project from the page (the API takes project_ref already).
 - Scheduled jobs, such as a weekly Librarian tidy-up.
 - Local model engine (ENGINES in features/agents/runner.py).
 - Pointing out which memories an agent never uses.

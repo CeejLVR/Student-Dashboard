@@ -202,16 +202,18 @@ function folderDialog() {
   });
 }
 async function foldersTab(el) {
-  const { items } = await api("/api/agents/folders");
+  const { items, projects } = await api("/api/agents/folders");
   el.innerHTML = `<div class="row wrap"><button class="btn primary" id="f-new">Connect project folders</button></div>
     ${items.map((f) => `<section class="card card-pad ag-card"><div class="row"><h2>${esc(f.name)}</h2>${f.exists ? "" : `<span class="chip bad">Folder missing</span>`}<span class="spacer"></span><button class="btn small danger" data-rm="${f.id}">Disconnect</button></div>
       <div class="small faint">${esc(f.path)}</div>${f.git.last_message ? `<div class="small">Last commit: ${esc(f.git.last_message)} <span class="faint">${esc(when(f.git.last_change))}</span></div>` : ""}
       <div class="small muted">${plural(f.docs.length, "notes file")} · ${plural(f.memories, "memory").replace("memorys", "memories")}${f.git.url ? ` · <a href="${esc(f.git.url)}" target="_blank" rel="noopener">Repo</a>` : ""}</div>
       ${field("One line on what this is", `<input class="input" data-sum="${f.id}" maxlength="500" value="${esc(f.summary)}">`)}
+      ${projects.length ? field("Goes with the project", `<select class="input" data-proj="${f.id}">${opts([["", "None"], ...projects.map((p) => [p.ref, p.name])], f.project_ref || "")}</select>`) : ""}
       ${f.handoffs.map((h) => `<details class="small"><summary>Left off ${esc(when(h.created_at))} by ${esc(h.agent || "an agent")}</summary><div class="ag-text">${esc(h.summary)}${h.next_steps ? `\n\nNext: ${esc(h.next_steps)}` : ""}</div></details>`).join("")}</section>`).join("")
       || `<section class="card">${empty("library", "No projects connected", "Connect a folder and agents can pick up its notes, decisions and where you left off.")}</section>`}`;
   $("#f-new", el).addEventListener("click", folderDialog);
   on(el, "[data-rm]", (b) => { if (b.dataset.sure) return attempt(() => del(`/api/agents/folders/${b.dataset.rm}`), "Disconnected. The folder itself is untouched."); b.dataset.sure = 1; b.textContent = "Click again to disconnect"; return null; });
+  on(el, "[data-proj]", async (i) => { try { await post(`/api/agents/folders/${i.dataset.proj}`, { project_ref: i.value || null }); toast("Saved"); } catch (e) { toast(e.message); } }, "change");
   on(el, "[data-sum]", async (i) => { try { await post(`/api/agents/folders/${i.dataset.sum}`, { summary: i.value }); toast("Saved"); } catch (e) { toast(e.message); } }, "change");
 }
 
