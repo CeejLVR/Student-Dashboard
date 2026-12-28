@@ -282,3 +282,20 @@ def test_anki_new_format_with_progress(db, tmp_path):
     assert row["state"] == "review" and json.loads(row["fsrs_state"])["stability"] == 41.5
     c = cards.browse(conn, {})["cards"][0]
     assert c["deck"] == "A::B" and c["tags"] == "t1" and "media:" in c["front"]
+
+
+def test_plan_avoids_classes_and_flags_later_clashes(db):
+    conn, _ = db
+    from features.planner import calendar
+    _work(conn)
+    calendar.save_class(conn, {"title": "Lecture", "days": [0, 1, 2, 3, 4], "start_time": "16:00", "end_time": "17:15"})
+    planner.replan(conn, NOW)
+    s = planner.sessions(conn, NOW, NOW + timedelta(days=14))
+    weekdays = [x for x in s if datetime.fromisoformat(x["planned_start"]).weekday() < 5]
+    assert weekdays and all(not ("16:00" <= x["planned_start"][11:16] < "17:25" or "16:00" < x["planned_end"][11:16] <= "17:15") for x in weekdays)
+    assert not any(x.get("clash") for x in planner.with_clashes(conn, s, NOW))
+    first = s[0]
+    calendar.save_event(conn, {"title": "Dentist", "start_at": first["planned_start"][:16], "end_at": first["planned_end"][:16]})
+    assert planner.with_clashes(conn, planner.sessions(conn, NOW, NOW + timedelta(days=14)), NOW)[0]["clash"] == "Dentist"
+    planner.replan(conn, NOW)
+    assert planner.sessions(conn, NOW, NOW + timedelta(days=14))[0]["planned_start"] >= first["planned_end"]
