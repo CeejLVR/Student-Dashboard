@@ -16,7 +16,8 @@ Updated 2026-12-28.
 Hub, done: feature modules (docs/feature-modules.md), Ctrl+K palette, quick capture (Alt+C), search across
 everything, arrangeable Today widgets, grouped navigation, backup/restore/export, Windows launcher.
 Tested on Linux with Chromium at desktop and phone widths; the .bat files have not been run on Windows yet.
-Feature modules: see "Features combined" below. Per-part hand-off notes: docs/handoff/*.txt.
+All 12 feature modules are combined: 150 tests passing (1 skipped), a click-through of all 22 pages at desktop and phone widths, with
+sample data and with an empty database, and a clean install of requirements.txt. Per-part hand-off notes: docs/handoff/*.txt.
 
 ### Features combined
 
@@ -26,8 +27,11 @@ Feature modules: see "Features combined" below. Per-part hand-off notes: docs/ha
 | Library: imports, reader, highlights, clips, reading list (PR 7) | Combined |
 | Notes and inbox (PR 8) | Combined |
 | Planner: tasks, projects, calendar, habits, goals, review (PR 9) | Combined |
-| Study: spaced-repetition cards, quizzes, mistakes, focus timer, planner, Anki import and export | Combined |
+| Study: spaced-repetition cards, quizzes, mistakes, focus timer, planner, Anki import and export (PR 12) | Combined |
 | Tools: engineering toolbox, formulas, grades and GPA, launcher, money, internships (PR 10) | Combined |
+
+Left out or not done: local AI (deferred on purpose), written answers in Chat (still sources only), anything on
+real course files, and any run on Windows. Supernote import is optional (requirements-optional.txt).
 
 ## Dashboard (front end)
 

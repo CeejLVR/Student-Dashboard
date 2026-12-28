@@ -116,3 +116,4 @@
   .st-block .chip { display: none; }
   .st-face { min-height: 240px; padding: 18px; }
 }
+.st-clash { color: var(--bad); }

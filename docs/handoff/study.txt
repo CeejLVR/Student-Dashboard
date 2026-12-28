@@ -11,7 +11,7 @@ Not done / ideas:
 - Not tried on a real Anki deck exported from Christian's Anki, or on his real database.
 - FSRS uses default parameters (tuning them to his reviews needs PyTorch).
 - Anki export sends cards as new; schedules do not go back to Anki.
-- Planner does not read class times from the planning feature's calendar; it only uses the study windows he sets.
+- Planner skips classes, events, subscribed calendars and time blocks from Planning, and flags later overlaps until you re-plan.
 - Study blocks are not sent to Google Calendar.
 - Math shows a small built-in subset of LaTeX (uses KaTeX instead if another feature loads window.katex).
 - AI-made cards and questions: add through the existing agent tools study add_card / add_question.

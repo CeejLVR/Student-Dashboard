@@ -36,6 +36,36 @@ def sessions(conn, start: datetime, end: datetime) -> list[dict]:
                                            "ORDER BY s.planned_start", (iso(start), iso(end)))]
 
 
+def commitments(conn, start: datetime, end: datetime) -> list[dict]:
+    """Classes, events, subscribed calendars and time blocks from the Planning feature (empty without it)."""
+    from common.features import features
+
+    if "planner" not in features() or not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'plan_classes'").fetchone():
+        return []
+    from features.planner import calendar
+
+    last = (end - timedelta(seconds=1)).date()
+    out = []
+    for x in calendar.feed(conn, start.date().isoformat(), last.isoformat())["items"]:
+        # All-day items (holidays, birthdays) don't take up study time; finished blocks no longer do.
+        if x["type"] in ("class", "event", "feed", "block") and x.get("end") and len(x["start"]) > 10 \
+                and not x.get("cancelled") and not x.get("done"):
+            out.append({"type": x["type"], "title": x["title"], "start": parse_dt(x["start"]), "end": parse_dt(x["end"]),
+                        "assignment_id": x.get("assignment_id")})
+    return out
+
+
+def with_clashes(conn, rows: list[dict], now: datetime) -> list[dict]:
+    """Mark open blocks that now overlap a class or event (added after the plan was made)."""
+    ahead = [s for s in rows if not s["completed"] and s["planned_end"] > iso(now)]
+    if ahead:
+        busy = commitments(conn, now, parse_dt(ahead[-1]["planned_end"]) + timedelta(days=1))
+        for s in ahead:
+            a, b = parse_dt(s["planned_start"]), parse_dt(s["planned_end"])
+            s["clash"] = next((x["title"] for x in busy if x["start"] < b and x["end"] > a), None)
+    return rows
+
+
 # ---------------------------------------------------------------- what needs doing
 
 def assignment_work(conn, now: datetime) -> list[dict]:
@@ -90,12 +120,13 @@ def topic_work(conn, now: datetime, horizon: datetime, covered: set) -> list[dic
 
 # ---------------------------------------------------------------- placing blocks
 
-def _free(conn, day: datetime, p: dict, now: datetime, keep: list) -> list[list[datetime]]:
-    """Free [start, end] pieces of a day's study windows, minus kept blocks and timed exams."""
+def _free(conn, day: datetime, p: dict, now: datetime, keep: list, taken: list) -> list[list[datetime]]:
+    """Free [start, end] pieces of a day's study windows, minus kept blocks, commitments and timed exams."""
     gap = timedelta(minutes=p["gap_min"])
     pieces = [[day + timedelta(minutes=a), day + timedelta(minutes=b)] for a, b in parse_windows(p["windows"][str(day.weekday())])]
     soon = now + timedelta(minutes=(5 - now.minute % 5) % 5)
     busy = [(parse_dt(s["planned_start"]) - gap, parse_dt(s["planned_end"]) + gap) for s in keep]
+    busy += [(x["start"] - gap, x["end"] + gap) for x in taken]
     for e in conn.execute("SELECT exam_at, duration_min FROM exams WHERE exam_at LIKE ?", (day.date().isoformat() + "T%",)):
         at = parse_dt(e["exam_at"])
         busy.append((at - timedelta(minutes=30), at + timedelta(minutes=(e["duration_min"] or 120) + 30)))
@@ -146,6 +177,11 @@ def replan(conn, now: datetime | None = None) -> dict:
         if not s["completed"] and s["planned_end"] > iso(now):
             key = ("a", s["assignment_id"]) if s["assignment_id"] else ("e", s["exam_id"]) if s["exam_id"] else ("t", s["topic_id"])
             booked[key] = booked.get(key, 0) + (parse_dt(s["planned_end"]) - parse_dt(s["planned_start"])).total_seconds() / 60
+    taken = commitments(conn, today, horizon)
+    for x in taken:                 # time already set aside for an assignment on the calendar counts as planned
+        if x["assignment_id"] and x["end"] > now:
+            key = ("a", x["assignment_id"])
+            booked[key] = booked.get(key, 0) + (x["end"] - max(x["start"], now)).total_seconds() / 60
     exam_items = exam_work(conn, now, p["block_min"])
     work = assignment_work(conn, now) + exam_items
     work += topic_work(conn, now, horizon, {w["topic_id"] for w in exam_items if w["from"] < horizon})
@@ -159,7 +195,7 @@ def replan(conn, now: datetime | None = None) -> dict:
     for n in range(p["horizon_days"]):
         day = today + timedelta(days=n)
         keep = [s for s in kept if s["planned_start"][:10] == day.date().isoformat()]
-        free, count, last = _free(conn, day, p, now, keep), {}, None
+        free, count, last = _free(conn, day, p, now, keep, taken), {}, None
         if free and due_cards[n] and not any(s["kind"] == "cards" for s in keep):
             minutes = max(10, min(30, math.ceil(due_cards[n] * 0.4 / 5) * 5))
             a = free[0][0]
