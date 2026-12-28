@@ -9,7 +9,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from features.notes import files, inbox, schema, store, templates
+from features.notes import cards, files, inbox, schema, store, templates
 
 VENDOR = Path(__file__).resolve().parent / "vendor"
 VENDOR_TYPES = {".mjs": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
@@ -26,7 +26,7 @@ class File:
 def _full(conn: sqlite3.Connection, note: dict) -> dict:
     nid = note["id"]
     extra = {"outgoing": store.outgoing(conn, nid), "backlinks": store.backlinks(conn, nid),
-             "mentions": [] if note["trashed_at"] else store.mentions(conn, nid)}
+             "cards": cards.status(conn, nid), "mentions": [] if note["trashed_at"] else store.mentions(conn, nid)}
     if note["daily_date"]:
         extra["day"] = store.day_activity(conn, note["daily_date"])
     return {**note, **extra}
@@ -96,6 +96,8 @@ def _post(conn, cfg, p, q, b):
         return files.save_file(conn, cfg, b.get("name"), b.get("mime"), b.get("data"))
     if p == ["import"]:
         return files.import_markdown(conn, str(b.get("name") or "note.md"), str(b.get("text") or ""))
+    if p == ["cards"]:
+        return cards.send_all(conn, cfg)
     if p == ["templates"]:
         return templates.save_template(conn, None, b)
     if len(p) == 2 and p[0] == "templates" and p[1].isdigit():
@@ -115,6 +117,8 @@ def _post(conn, cfg, p, q, b):
         return _full(conn, store.set_todo(conn, nid, int(b["line"]), bool(b.get("done")), text=b.get("text")))
     if action == "link-mention":
         return store.link_mention(conn, int(b["source_id"]), nid)
+    if action == "cards":
+        return cards.send(conn, cfg, nid)
     if action == "checkpoint":
         return store.save_checkpoint(conn, nid, b.get("label"))
     if action == "restore-version":

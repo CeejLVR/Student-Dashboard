@@ -9,7 +9,7 @@ export function loadMath() {
     const css = document.createElement("link");
     css.rel = "stylesheet"; css.href = "/api/notes/vendor/katex.min.css";
     document.head.append(css);
-    import("/api/notes/vendor/katex.mjs").then((m) => { katex = m.default; done(); }, () => { loading = null; done(); });
+    import("/api/notes/vendor/katex.mjs").then((m) => { window.katex = katex = m.default; done(); }, () => { loading = null; done(); });
   });
 }
 function tex(src, display) {
