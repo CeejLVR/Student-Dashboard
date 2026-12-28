@@ -153,3 +153,47 @@ def test_api_conflict_returns_the_newer_note(conn, cfg):
     r = call("POST", f"notes/{n['id']}", {"body": "c", "base_rev": 1})
     assert r["conflict"] and r["note"]["body"] == "b"
     assert call("GET", "notes/graph")["nodes"] and call("GET", "notes/nope") is None
+
+
+def test_inbox_to_task_and_library(tmp_path, monkeypatch):
+    from common.config import load_config
+    from features.library import clip
+
+    cfg = load_config()
+    cfg["paths"]["data_dir"] = str(tmp_path / "data")
+    c = connect(cfg["paths"]["data_dir"])
+    i = inbox.capture(c, "email prof tomorrow")
+    assert inbox.suggest(c, i["text"])["to"] == "task"
+    t = inbox.sort_item(c, cfg, i["id"], "task")["result"]
+    assert c.execute("SELECT due_at FROM plan_tasks WHERE id = ?", (t["id"],)).fetchone()[0]
+    inbox.undo_sort(c, cfg, i["id"])
+    assert c.execute("SELECT deleted_at FROM plan_tasks WHERE id = ?", (t["id"],)).fetchone()[0]
+
+    page = "<html><head><title>Cache lines</title></head><body><article><p>" + "Caches move whole lines. " * 40 + "</p></article></body></html>"
+    real = clip.save
+    monkeypatch.setattr(clip, "save", lambda conn, cfg, url, page_=None, **kw: real(conn, cfg, url, page, images=False, **kw))
+    i = inbox.capture(c, "compare with lab 2 https://example.com/lines.")
+    assert inbox.suggest(c, i["text"])["to"] == "library"
+    r = inbox.sort_item(c, cfg, i["id"], "library")["result"]
+    row = c.execute("SELECT f.note, f.source_url, r.status FROM lib_files f JOIN lib_reading r ON r.item_id = f.item_id "
+                    "WHERE f.item_id = ?", (r["id"],)).fetchone()
+    assert tuple(row) == ("compare with lab 2", "https://example.com/lines", "to_read")
+    inbox.undo_sort(c, cfg, i["id"])
+    assert not c.execute("SELECT 1 FROM items").fetchone() and inbox.count(c) == 2
+    c.close()
+
+
+def test_note_lines_become_cards_and_keep_their_schedule(conn, cfg):
+    from features.notes import cards
+
+    n = store.create_note(conn, "T", "AMAT? :: [[Hit time|hit time]] + misses\nStall? :: one", course="CSE 341")
+    assert cards.send(conn, cfg, n["id"]) == {"added": 2, "updated": 0}
+    ids = [tuple(r) for r in conn.execute("SELECT id, back FROM cards ORDER BY id")]
+    assert ids[0][1] == "hit time + misses"
+    n = store.update_note(conn, n["id"], body="AMAT? :: a new answer\nHow many stalls? :: one")
+    assert cards.status(conn, n["id"]) == {"lines": 2, "new": 0, "changed": 2}
+    assert cards.send_all(conn, cfg) == {"added": 0, "updated": 2}
+    now = [tuple(r) for r in conn.execute("SELECT id, front, back FROM cards ORDER BY id")]
+    assert now == [(ids[0][0], "AMAT?", "a new answer"), (ids[1][0], "How many stalls?", "one")]
+    conn.execute("DELETE FROM study_notes WHERE id = (SELECT MIN(study_id) FROM note_cards)")
+    assert cards.status(conn, n["id"])["new"] == 1
