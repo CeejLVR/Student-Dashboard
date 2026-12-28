@@ -1,5 +1,5 @@
 // Tasks and Projects pages, the task capture box, and the Today card.
-import { P, act, addDays, bindRows, breakdownDialog, colorOf, dueLabel, options, quickBox, taskDialog, taskRow, todayStr, undoToast } from "./shared.js";
+import { P, act, addDays, bindRows, breakdownDialog, colorOf, dueLabel, options, quickBox, taskDialog, taskRow, todayStr } from "./shared.js";
 const { $, esc, api, post, toast, icon, dialog, dialogHead, field, plural } = Hub;
 
 const VIEWS = [["today", "Today"], ["upcoming", "Upcoming"], ["all", "All"], ["someday", "No date"], ["waiting", "Waiting"], ["done", "Done"]];
