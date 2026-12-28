@@ -241,6 +241,9 @@ def test_anki_round_trip(db, tmp_path):
     add(conn, cfg, f"**bold** a < b $x^2$ ![](media:{name})", "line1\nline2")
     cards.save_note(conn, cfg, {"kind": "cloze", "front": "The {{c1::PC}} and {{c2::IR}}", "course_id": 1})
     cards.save_note(conn, cfg, {"kind": "reversed", "front": "a", "back": "b", "course_id": 1})
+    learned = conn.execute("SELECT id FROM cards WHERE front LIKE 'The [%'").fetchone()[0]
+    cards.review(conn, learned, 4, now=NOW)
+    due = cards.get_card(conn, learned)["due_at"]
     body, _ = anki.export_apkg(conn, cfg)
     f = tmp_path / "d.apkg"
     f.write_bytes(body)
@@ -249,6 +252,10 @@ def test_anki_round_trip(db, tmp_path):
     assert (r["added"], r["cards"], r["pictures"]) == (3, 5, 1)
     fronts = [x["note_front"] for x in conn.execute(cards.SELECT + " ORDER BY k.id")]
     assert fronts[0] == f"**bold** a < b $x^2$ ![](media:{name})" and "The {{c1::PC}} and {{c2::IR}}" in fronts
+    back = cards.browse(conn, {"q": "PC"})["cards"]
+    assert r["with_progress"] == 1
+    kept = next(c for c in back if c["state"] == "review")
+    assert kept["ord"] == 1 and kept["due_at"][:10] in (due[:10], iso(datetime.fromisoformat(due) - timedelta(days=1))[:10])
     assert anki.import_apkg(conn, cfg, f, {"course_id": 2})["already_here"] == 3
 
 
@@ -282,3 +289,38 @@ def test_anki_new_format_with_progress(db, tmp_path):
     assert row["state"] == "review" and json.loads(row["fsrs_state"])["stability"] == 41.5
     c = cards.browse(conn, {})["cards"][0]
     assert c["deck"] == "A::B" and c["tags"] == "t1" and "media:" in c["front"]
+
+
+def test_plan_avoids_classes_and_flags_later_clashes(db):
+    conn, _ = db
+    from features.planner import calendar
+    _work(conn)
+    calendar.save_class(conn, {"title": "Lecture", "days": [0, 1, 2, 3, 4], "start_time": "16:00", "end_time": "17:15"})
+    planner.replan(conn, NOW)
+    s = planner.sessions(conn, NOW, NOW + timedelta(days=14))
+    weekdays = [x for x in s if datetime.fromisoformat(x["planned_start"]).weekday() < 5]
+    assert weekdays and all(not ("16:00" <= x["planned_start"][11:16] < "17:25" or "16:00" < x["planned_end"][11:16] <= "17:15") for x in weekdays)
+    assert not any(x.get("clash") for x in planner.with_clashes(conn, s, NOW))
+    first = s[0]
+    calendar.save_event(conn, {"title": "Dentist", "start_at": first["planned_start"][:16], "end_at": first["planned_end"][:16]})
+    assert planner.with_clashes(conn, planner.sessions(conn, NOW, NOW + timedelta(days=14)), NOW)[0]["clash"] == "Dentist"
+    planner.replan(conn, NOW)
+    assert planner.sessions(conn, NOW, NOW + timedelta(days=14))[0]["planned_start"] >= first["planned_end"]
+
+
+def test_estimates_learn_from_finished_work(db):
+    conn, _ = db
+    conn.execute("INSERT INTO assignments(id, course_id, title, due_at, kind, status) VALUES (1, 1, 'a', '2027-01-01', 'homework', 'graded'), "
+                 "(2, 1, 'b', '2027-01-08', 'homework', 'submitted'), (3, 1, 'c', '2027-02-05', 'homework', 'todo'), (4, 2, 'd', '2027-02-05', 'homework', 'todo')")
+    focus.log(conn, {"assignment_id": 1, "minutes": 70})
+    assert planner.assignment_work(conn, NOW)[0]["estimate"] == 180
+    focus.log(conn, {"assignment_id": 2, "minutes": 90})
+    work = {w["assignment_id"]: w for w in planner.assignment_work(conn, NOW)}
+    assert work[3]["estimate"] == 80 and work[3]["learned"] and work[4]["estimate"] == 180
+
+
+def test_plan_starts_on_five_minute_marks(db):
+    conn, _ = db
+    _work(conn)
+    planner.replan(conn, datetime(2027, 2, 1, 16, 22, 41))
+    assert planner.sessions(conn, NOW, NOW + timedelta(days=1))[0]["planned_start"] == "2027-02-01T16:25:00"

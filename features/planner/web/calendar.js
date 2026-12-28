@@ -66,7 +66,7 @@ async function renderCalendar(el, { params }) {
     body = `<section class="card pl-week"><div class="pl-grid ${n === 1 ? "one" : ""}" style="--n:${n};--hh:${HOUR}px"><div class="pl-dh"></div>${days.map((d) => `<div class="pl-dh ${d === today ? "now" : ""}">${esc(toDate(d).toLocaleDateString([], { weekday: "short", day: "numeric" }))}</div>`).join("")}
       <div class="pl-corner"></div>${days.map((d) => `<div class="pl-ad">${breakOn(d) ? `<span class="faint small">${esc(breakOn(d).title)}</span>` : ""}${allDay(d).map(chip).join("")}</div>`).join("")}
       <div class="pl-hours">${Array.from({ length: 23 }, (_, h) => `<span style="top:${(h + 1) * HOUR}px">${(h + 1) % 12 || 12}${h + 1 < 12 ? "a" : "p"}</span>`).join("")}</div>
-      ${days.map((d) => `<div class="pl-day" data-col="${d}">${timed(d).map((g) => `<button type="button" class="pl-ev ${g.x.type} ${g.x.cancelled ? "off" : ""} ${g.x.done ? "done" : ""}" style="--cc:${colorOf(g.x)};${pos(g)}" data-i="${items.indexOf(g.x)}"><b>${esc(label(g.x))}</b>${hm(g.x.start)}${g.x.location ? ` · ${esc(g.x.location)}` : ""}</button>`).join("")}
+      ${days.map((d) => `<div class="pl-day" data-col="${d}">${timed(d).map((g) => `<button type="button" class="pl-ev ${g.x.type} ${g.x.type === "block" || (g.x.type === "event" && !g.x.recur) ? "size" : ""} ${g.x.cancelled ? "off" : ""} ${g.x.done ? "done" : ""}" style="--cc:${colorOf(g.x)};${pos(g)}" data-i="${items.indexOf(g.x)}"><b>${esc(label(g.x))}</b>${hm(g.x.start)}${g.x.location ? ` · ${esc(g.x.location)}` : ""}</button>`).join("")}
         ${suggestion && d === day ? suggestion.blocks.map((b, i) => `<button type="button" class="pl-ev suggest" style="--cc:var(--accent);${pos({ a: minOf(b.start_at), b: minOf(b.end_at), col: 0, n: 1 })}" data-drop="${i}" title="Tap to leave this out"><b>${esc(b.title)}</b>${hm(b.start_at)}, ${mins(b.minutes)} · ${esc(b.why)}</button>`).join("") : ""}
         ${d === today ? `<div class="pl-nowline" style="top:${((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR}px"></div>` : ""}</div>`).join("")}</div></section>`;
   }
@@ -98,7 +98,7 @@ async function renderCalendar(el, { params }) {
     else if ("next" in d) plan(addDays(suggestion.day, 1));
     else if ("accept" in d) act(async () => { await post(`${P}/plan-day/accept`, { blocks: suggestion.blocks }); suggestion = null; }, "Plan saved");
     else if ("nope" in d) { suggestion = null; Hub.refresh(); }
-    else if ("sched" in d) scheduleDialog();
+    else if ("sched" in d) scheduleDialog().catch((err) => toast(err.message));
     else if ("feeds" in d) feedsDialog();
     else if (d.col) { const m = Math.floor(((e.clientY - b.getBoundingClientRect().top) / HOUR) * 2) * 30; timeDialog("event", { start: at(d.col, Math.min(m, 1380)), end: at(d.col, Math.min(m + 60, 1439)) }); }
   });
@@ -106,11 +106,18 @@ async function renderCalendar(el, { params }) {
   el.addEventListener("pointerdown", (e) => {
     const b = e.target.closest(".pl-ev[data-i]"); if (!b || e.button || e.pointerType !== "mouse") return;
     const x = items[+b.dataset.i]; if (!(x.type === "block" || (x.type === "event" && !x.recur)) || x.start.slice(0, 10) !== x.end.slice(0, 10)) return;
-    const len = minOf(x.end) - minOf(x.start), grab = e.clientY - b.getBoundingClientRect().top, sx = e.clientX, sy = e.clientY;
+    const len = minOf(x.end) - minOf(x.start), grab = e.clientY - b.getBoundingClientRect().top, sx = e.clientX, sy = e.clientY, resize = b.getBoundingClientRect().bottom - e.clientY < 9;
     let to = null;
     const move = (ev) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-      moved = true; b.style.pointerEvents = "none";
+      moved = true;
+      if (resize) { // the bottom edge changes the length, in 15 minute steps
+        const end = Math.min(1439, Math.max(minOf(x.start) + 15, Math.round((minOf(x.end) + ((ev.clientY - sy) / HOUR) * 60) / 15) * 15));
+        b.style.height = `${((end - minOf(x.start)) / 60) * HOUR - 2}px`;
+        to = { start_at: x.start, end_at: at(x.start.slice(0, 10), end) };
+        return;
+      }
+      b.style.pointerEvents = "none";
       const c = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".pl-day"); if (!c) return;
       const m = Math.max(0, Math.min(1439 - len, Math.round((((ev.clientY - grab - c.getBoundingClientRect().top) / HOUR) * 60) / 15) * 15));
       c.appendChild(b); Object.assign(b.style, { top: `${(m / 60) * HOUR}px`, left: "0", width: "calc(100% - 3px)" });
@@ -128,7 +135,8 @@ function open(x) {
   if (x.type === "event" || x.type === "block") return timeDialog(x.type, x);
   const when = x.start.length > 10 ? `${Hub.whenText(x.start)} to ${hm(x.end)}` : Hub.whenText(x.start);
   dialog(`<div class="sheet-body">${dialogHead(esc(x.title), esc(x.feed || x.code || ""))}<div>${esc(when)}</div>${x.location ? `<div class="muted">${esc(x.location)}</div>` : ""}${x.notes ? `<p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.notes)}</p>` : ""}
-    <div class="sheet-foot">${x.type === "class" ? `<button class="btn" data-skip>${x.cancelled ? "Class is back on" : "This one is cancelled"}</button>` : '<span class="faint small">Read-only</span>'}<span class="spacer"></span><button class="btn" data-close>Close</button></div></div>`, (dlg) => {
+    <div class="sheet-foot">${x.type === "class" ? `<button class="btn" data-skip>${x.cancelled ? "Class is back on" : "This one is cancelled"}</button><button class="btn" data-editclass>Edit class</button>` : '<span class="faint small">Read-only</span>'}<span class="spacer"></span><button class="btn" data-close>Close</button></div></div>`, (dlg) => {
+    $("[data-editclass]", dlg)?.addEventListener("click", () => { dlg.close(); scheduleDialog(x.id).catch((err) => toast(err.message)); });
     $("[data-skip]", dlg)?.addEventListener("click", () => act(async () => { await post(`${P}/classes/${x.id}/skip`, { day: x.start.slice(0, 10), undo: x.cancelled }); dlg.close(); }));
   });
 }
@@ -154,21 +162,23 @@ function timeDialog(type, x) {
   });
 }
 
-async function scheduleDialog() {
-  const s = await api(`${P}/schedule`);
+async function scheduleDialog(editId = null) {
+  const s = await api(`${P}/schedule`), c0 = s.classes.find((c) => c.id === editId) || { days: [] };
   dialog(`<div class="sheet-body">${dialogHead("Class schedule", "Repeats every week on the calendar")}
-    <ul class="pl-subs">${s.classes.map((c) => `<li><span><b>${esc(c.label)}</b> <span class="muted small">${c.days.map((d) => DOW[d]).join(" ")} ${hm(`2000-01-01T${c.start_time}`)} to ${hm(`2000-01-01T${c.end_time}`)}${c.location ? ` · ${esc(c.location)}` : ""}</span></span><button type="button" class="icon-btn sm" data-del="classes/${c.id}" aria-label="Delete ${esc(c.label)}">✕</button></li>`).join("") || '<li class="muted">No classes yet.</li>'}</ul>
-    <form data-class style="display:grid;gap:12px"><h3>Add a class</h3><div class="grid2">${field("Course", `<select class="input" name="course_id">${options(s.courses, "", "code", "Not a course")}</select>`)}${field("Kind", `<select class="input" name="kind">${s.kinds.map((k) => `<option value="${k}">${Hub.cap(k.replace("_", " "))}</option>`).join("")}</select>`)}</div>
-      ${field("Name (optional for a course)", '<input class="input" name="title">')}
-      <div class="row wrap">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}">${d}</label>`).join("")}</div>
-      <div class="grid3">${field("From", '<input class="input" type="time" name="start_time" required>')}${field("To", '<input class="input" type="time" name="end_time" required>')}${field("Room", '<input class="input" name="location">')}</div>
-      <div class="grid2">${field("First day (optional)", '<input class="input" type="date" name="starts_on">')}${field("Last day (optional)", '<input class="input" type="date" name="ends_on">')}</div><button class="btn primary">Add class</button></form>
+    <ul class="pl-subs">${s.classes.map((c) => `<li><span><b>${esc(c.label)}</b> <span class="muted small">${c.days.map((d) => DOW[d]).join(" ")} ${hm(`2000-01-01T${c.start_time}`)} to ${hm(`2000-01-01T${c.end_time}`)}${c.location ? ` · ${esc(c.location)}` : ""}</span></span><span class="spacer"></span><button type="button" class="btn small" data-editclass="${c.id}" aria-label="Edit ${esc(c.label)}">Edit</button><button type="button" class="icon-btn sm" data-del="classes/${c.id}" aria-label="Delete ${esc(c.label)}">✕</button></li>`).join("") || '<li class="muted">No classes yet.</li>'}</ul>
+    <form data-class style="display:grid;gap:12px"><h3>${editId ? `Edit ${esc(c0.label)}` : "Add a class"}</h3><div class="grid2">${field("Course", `<select class="input" name="course_id">${options(s.courses, c0.course_id, "code", "Not a course")}</select>`)}${field("Kind", `<select class="input" name="kind">${s.kinds.map((k) => `<option value="${k}" ${k === c0.kind ? "selected" : ""}>${Hub.cap(k.replace("_", " "))}</option>`).join("")}</select>`)}</div>
+      ${field("Name (optional for a course)", `<input class="input" name="title" value="${esc(c0.title || "")}">`)}
+      <div class="row wrap">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}" ${c0.days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div>
+      <div class="grid3">${field("From", `<input class="input" type="time" name="start_time" required value="${esc(c0.start_time || "")}">`)}${field("To", `<input class="input" type="time" name="end_time" required value="${esc(c0.end_time || "")}">`)}${field("Room", `<input class="input" name="location" value="${esc(c0.location || "")}">`)}</div>
+      <div class="grid2">${field("First day (optional)", `<input class="input" type="date" name="starts_on" value="${esc(c0.starts_on || "")}">`)}${field("Last day (optional)", `<input class="input" type="date" name="ends_on" value="${esc(c0.ends_on || "")}">`)}</div><div class="row">${editId ? '<button type="button" class="btn" data-canceledit>Cancel</button>' : ""}<button class="btn primary" style="flex:1">${editId ? "Save class" : "Add class"}</button></div></form>
     <form data-break style="display:grid;gap:12px"><h3>Days with no classes</h3><ul class="pl-subs">${s.breaks.map((b) => `<li><span>${esc(b.title)} <span class="muted small">${b.starts_on} to ${b.ends_on}</span></span><button type="button" class="icon-btn sm" data-del="breaks/${b.id}" aria-label="Delete">✕</button></li>`).join("")}</ul>
       <div class="grid3">${field("Name", '<input class="input" name="title" placeholder="Spring break">')}${field("First day", '<input class="input" type="date" name="starts_on" required>')}${field("Last day", '<input class="input" type="date" name="ends_on">')}</div><button class="btn">Add break</button></form></div>`, (dlg) => {
     const again = (fn) => act(async () => { await fn(); dlg.close(); scheduleDialog(); });
-    $("[data-class]", dlg).addEventListener("submit", (e) => { e.preventDefault(); const f = new FormData(e.target); again(() => post(`${P}/classes`, { ...Object.fromEntries(f), days: f.getAll("days").map(Number) })); });
+    $("[data-class]", dlg).addEventListener("submit", (e) => { e.preventDefault(); const f = new FormData(e.target); again(() => post(`${P}/classes${editId ? `/${editId}` : ""}`, { ...Object.fromEntries(f), days: f.getAll("days").map(Number) })); });
     $("[data-break]", dlg).addEventListener("submit", (e) => { e.preventDefault(); again(() => post(`${P}/breaks`, Object.fromEntries(new FormData(e.target)))); });
-    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-del]"); if (b) again(() => post(`${P}/${b.dataset.del}/delete`, {})); });
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-del], [data-editclass], [data-canceledit]"); if (!b) return;
+      if (b.dataset.del) again(() => post(`${P}/${b.dataset.del}/delete`, {})); else { dlg.close(); scheduleDialog(+b.dataset.editclass || null).catch((err) => toast(err.message)); } });
+    if (editId) $("[data-class]", dlg).scrollIntoView();
   });
 }
 

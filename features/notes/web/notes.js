@@ -108,7 +108,7 @@ async function editor(root, id, params, refreshList) {
     <div class="nt-top"><a class="icon-btn nt-back" href="#/notes" aria-label="All notes">←</a><input class="nt-title" aria-label="Title" maxlength="200" value="${esc(note.daily_date ? longDay(note.daily_date) : note.title)}" ${note.daily_date ? "readonly" : ""}>
       <div class="seg" role="group" aria-label="View">${["write", "split", "read"].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${m === mode}">${Hub.cap(m)}</button>`).join("")}</div></div>
     <div class="nt-meta"><select aria-label="Course"><option value="">No course</option>${Hub.courses().map((c) => `<option value="${c.id}" ${c.id === note.course_id ? "selected" : ""}>${esc(c.code)}</option>`).join("")}</select>
-      <button class="chip" data-pin aria-pressed="${note.pinned}">★ Pin</button><button class="chip" data-history>History</button><a class="chip" href="#/notes?view=graph&focus=note:${id}">Graph</a><button class="chip" data-quiz hidden>Quiz me</button><span class="spacer"></span><span class="faint small nt-state" role="status"></span><button class="chip" data-trash>Delete</button></div>
+      <button class="chip" data-pin aria-pressed="${note.pinned}">★ Pin</button><button class="chip" data-history>History</button><a class="chip" href="#/notes?view=graph&focus=note:${id}">Graph</a><button class="chip" data-quiz hidden>Quiz me</button><button class="chip" data-cards hidden></button><span class="spacer"></span><span class="faint small nt-state" role="status"></span><button class="chip" data-trash>Delete</button></div>
     <div class="nt-tools">${TOOLS.map(([l, t, k]) => `<button type="button" data-tool="${esc(k)}" title="${esc(t)}" aria-label="${esc(t)}">${esc(l)}</button>`).join("")}</div>
     <div class="nt-panes"><div class="nt-write"><textarea aria-label="Note text" spellcheck="true" placeholder="Write in Markdown. Type [[ to link, / for more."></textarea><div class="nt-pop card" hidden></div></div><article class="nt-read"></article></div></div>`;
   const box = $(".nt-card-main", main), ta = $("textarea", box), read = $(".nt-read", box), status = $(".nt-state", box), titleIn = $(".nt-title", box);
@@ -124,7 +124,8 @@ async function editor(root, id, params, refreshList) {
     $("[data-quiz]", box).hidden = !read.querySelector(".nt-card");
   };
   const outline = () => { const o = $(".nt-outline", side); if (o) { const hs = headings(ta.value); o.parentElement.hidden = hs.length < 2; o.innerHTML = hs.map((h) => `<button type="button" style="padding-left:${(h.level - 1) * 12}px" data-h="${esc(h.id)}">${esc(h.text)}</button>`).join(""); } };
-  const adopt = (n) => { note = n; rev = n.rev; panel(side, note, { openMention, jump }); outline(); };
+  const adopt = (n) => { note = n; rev = n.rev; panel(side, note, { openMention, jump }); outline(); cardsLabel(); };
+  const cardsLabel = () => { const c = note.cards, b = $("[data-cards]", box), n = c.new + c.changed; b.hidden = !c.lines; b.classList.toggle("accent", n > 0); b.textContent = n ? (c.new ? `Add ${Hub.plural(c.new, "flashcard")}` : `Update ${Hub.plural(c.changed, "flashcard")}`) : `${Hub.plural(c.lines, "flashcard")} in Study`; };
   const dirty = () => ta.value !== saved;
 
   /* One save at a time; typing during a save triggers another one after it. */
@@ -272,6 +273,7 @@ async function editor(root, id, params, refreshList) {
   $("[data-pin]", box).onclick = async (e) => { const b = e.currentTarget, on = b.getAttribute("aria-pressed") !== "true"; if (await save({ pinned: on })) b.setAttribute("aria-pressed", on); };
   $("[data-history]", box).onclick = async () => { if (await save()) history_(id, () => Hub.refresh()); };
   $("[data-quiz]", box).onclick = () => quiz([...read.querySelectorAll(".nt-card")].map((c) => [$("summary", c).innerHTML, $("div", c).innerHTML]));
+  $("[data-cards]", box).onclick = async () => { if (!(note.cards.new + note.cards.changed) && !dirty()) return go("#/study/cards"); try { if (await save()) { toast(cardsMessage(await post(`/api/notes/${id}/cards`, {}))); adopt(await api(`/api/notes/${id}`)); } } catch (e) { fail(e); } return undefined; };
   $("[data-trash]", box).onclick = async () => { try { await save(); await post(`/api/notes/${id}/trash`, {}); saved = ta.value; toast("Moved to the trash"); go("#/notes"); } catch (e) { fail(e); } };
   const leave = (e) => { if (dirty()) { save(); e.preventDefault(); } };
   window.addEventListener("beforeunload", leave);
@@ -304,6 +306,8 @@ function dayPanel(n) {
     ${n.day.due.length ? `<h3>Due</h3>${n.day.due.map((x) => `<a class="nt-back-row" href="#/tracker"><b>${esc(x.title)}</b><span>${esc(x.code)}${x.at.length > 10 ? ` · ${esc(Hub.fmtTime(Hub.parse(x.at)))}` : ""}</span></a>`).join("")}` : ""}
     ${n.day.notes.length ? `<h3>Notes from this day</h3>${n.day.notes.map((x) => `<a class="nt-back-row" href="#/notes?id=${x.id}"><b>${esc(x.title)}</b></a>`).join("")}` : ""}</section>`;
 }
+
+const cardsMessage = (r) => (r.added || r.updated ? [r.added && `${Hub.plural(r.added, "flashcard")} added`, r.updated && `${r.updated} updated`].filter(Boolean).join(", ") : "Your flashcards are already up to date");
 
 /* ---------- Dialogs */
 async function createMissing(title) { try { const n = await post("/api/notes", { title: title.split("#")[0] }); go(`#/notes?id=${n.id}&fresh=1`); } catch (e) { fail(e); } }
@@ -357,10 +361,11 @@ function quiz(cards) {
   });
 }
 function moreMenu() {
-  dialog(`<div class="sheet-body">${dialogHead("Notes")}<div class="nt-more"><a class="btn" href="#/notes?view=todos">Open checkboxes</a><a class="btn" href="#/notes?view=health">Loose ends</a><button class="btn" data-t>Edit templates</button><a class="btn" href="#/notes?view=trash">Trash</a>
+  dialog(`<div class="sheet-body">${dialogHead("Notes")}<div class="nt-more"><a class="btn" href="#/notes?view=todos">Open checkboxes</a><a class="btn" href="#/notes?view=health">Loose ends</a><button class="btn" data-t>Edit templates</button><button class="btn" data-c>Flashcards from all notes</button><a class="btn" href="#/notes?view=trash">Trash</a>
     <a class="btn" href="/api/notes/export.zip" download>Export all as Markdown</a><label class="btn">Import Markdown files<input type="file" accept=".md,.markdown,.txt" multiple hidden></label></div></div>`, (d) => {
     d.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setTimeout(() => d.close())));
     $("[data-t]", d).onclick = () => { d.close(); editTemplates(); };
+    $("[data-c]", d).onclick = () => { d.close(); post("/api/notes/cards", {}).then((r) => { toast(cardsMessage(r)); Hub.refresh(); }, fail); };
     $("input", d).onchange = async (e) => { let ok = 0, same = 0; const files = [...e.target.files]; d.close(); for (const f of files) { try { const r = await post("/api/notes/import", { name: f.name, text: await f.text() }); if (r.skipped) same++; else ok++; } catch (err) { toast(`${f.name}: ${err.message}`); } } toast(`${ok} imported${same ? `, ${same} already here` : ""}`); Hub.refresh(); };
   });
 }

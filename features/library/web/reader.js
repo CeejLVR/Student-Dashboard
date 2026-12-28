@@ -12,10 +12,11 @@ export async function renderReader(el, { params, path }) {
       <span class="rd-page"><input class="input" data-page inputmode="numeric" aria-label="Page"> / ${d.sizes.length}</span>
       <button class="btn small" data-zoom="-1" aria-label="Zoom out">−</button><button class="btn small" data-zoom="1" aria-label="Zoom in">+</button>
       <button class="btn small" data-area aria-pressed="false" title="Drag a box around handwriting or a figure">Mark area</button>
+      <button class="btn small" data-night title="Dark pages" aria-label="Dark pages" aria-pressed="false">☾</button>
       <button class="btn small" data-list>${d.status === "none" ? "Read later" : d.status === "done" ? "Finished ✓" : "Mark finished"}</button>
       <a class="btn small" href="${base}/original" download>File</a><button class="btn small" data-side>Notes</button></div>
     <div class="rd-main"><div class="rd-pages" tabindex="0">${d.problem ? `<div class="card empty"><b>${esc(d.problem)}</b></div>` : ""}${d.sizes.map(([w, h], i) => `<div class="rd-pg" data-n="${i + 1}" style="aspect-ratio:${w}/${h}"></div>`).join("")}</div>
-      <aside class="rd-side card"><div class="tabs">${[["marks", "Highlights"], ["toc", "Outline"], ["text", "Page text"], ["find", "Find"]].map(([k, l]) => `<button class="chip" data-t="${k}">${l}</button>`).join("")}</div><div data-panel></div></aside></div>
+      <aside class="rd-side card"><div class="tabs">${[["marks", "Highlights"], ["toc", "Outline"], ["text", "Page text"], ["related", "Related"], ["find", "Find"]].map(([k, l]) => `<button class="chip" data-t="${k}">${l}</button>`).join("")}</div><div data-panel></div></aside></div>
     <div class="rd-pop card" hidden></div></div>`;
   const pages = $(".rd-pages", el), panel = $("[data-panel]", el), pop = $(".rd-pop", el), pg = (n) => $(`.rd-pg[data-n="${n}"]`, pages);
   const setZoom = () => pages.style.setProperty("--w", `${Math.round(860 * zoom)}px`);
@@ -49,7 +50,7 @@ export async function renderReader(el, { params, path }) {
     const mid = pages.scrollTop + pages.clientHeight / 3; let n = 1;
     for (const p of pages.querySelectorAll(".rd-pg")) { if (p.offsetTop <= mid) n = +p.dataset.n; else break; }
     const end = pages.scrollTop + pages.clientHeight >= pages.scrollHeight - 4; if (end) n = d.sizes.length;
-    if (n !== current) { current = n; if (tab === "text") side(); }
+    if (n !== current) { current = n; if (tab === "text" || tab === "related") side(); }
     if (document.activeElement !== $("[data-page]", el)) $("[data-page]", el).value = current;
     seen();
   };
@@ -57,13 +58,42 @@ export async function renderReader(el, { params, path }) {
   /* highlights */
   const add = async (body) => { try { const h = await post(`${base}/highlights`, { color, ...body }); d.marks.push(h); paint(h.page); if (tab === "marks") side(); return h; } catch (err) { toast(err.message); } };
   const openMark = (h, at) => {
-    pop.innerHTML = `<div class="row">${COLORS.map((c) => `<button class="hl-dot hl-${c}" data-c="${c}" aria-label="${c}" aria-pressed="${h.color === c}"></button>`).join("")}<span class="spacer"></span><button class="btn small danger" data-x>Delete</button></div><textarea class="input" rows="3" placeholder="Add a comment">${esc(h.comment)}</textarea><div class="row"><button class="btn small" data-cp>Copy with source</button><span class="spacer"></span><button class="btn small primary" data-s>Save</button></div>`;
+    pop.innerHTML = `<div class="row">${COLORS.map((c) => `<button class="hl-dot hl-${c}" data-c="${c}" aria-label="${c}" aria-pressed="${h.color === c}"></button>`).join("")}<span class="spacer"></span><button class="btn small danger" data-x>Delete</button></div><textarea class="input" rows="3" placeholder="Add a comment">${esc(h.comment)}</textarea><div class="row"><button class="btn small" data-cp>Copy with source</button><span class="spacer"></span><button class="btn small primary" data-s>Save</button></div>
+      <div class="row"><button class="btn small" data-card>Make flashcard</button><button class="btn small" data-note>Send to note</button></div>`;
     place(at);
     const save = async (b) => { Object.assign(h, await post(`/api/library/highlights/${h.id}`, b)); paint(h.page); if (tab === "marks") side(); };
     pop.querySelectorAll("[data-c]").forEach((b) => { b.onclick = async () => { color = b.dataset.c; await save({ color }); openMark(h, at); }; });
     $("[data-s]", pop).onclick = async () => { await save({ comment: $("textarea", pop).value }); pop.hidden = true; toast("Saved"); };
     $("[data-cp]", pop).onclick = () => navigator.clipboard.writeText(`“${h.quote.trim()}” (${d.title}, p. ${h.page})`).then(() => toast("Copied"));
+    $("[data-note]", pop).onclick = () => sendNote([h]);
+    $("[data-card]", pop).onclick = () => makeCard(h, at);
     $("[data-x]", pop).onclick = async () => { await del(`/api/library/highlights/${h.id}`); d.marks = d.marks.filter((x) => x !== h); paint(h.page); if (tab === "marks") side(); pop.hidden = true; };
+  };
+  /* A highlight becomes a card (study) or a note (notes). Both link back to this page. */
+  const link = (h) => `#/library/${id}?page=${h.page}&hl=${h.id}`;
+  const picture = async (h) => {  // notes keep their own copy of a marked area, so it outlives the file
+    const blob = await (await fetch(`/api/library/highlights/${h.id}/image`)).blob();
+    const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.readAsDataURL(blob); });
+    return (await post("/api/notes/files", { name: `page-${h.page}.png`, mime: "image/png", data })).url;
+  };
+  const asNote = async (h) => `${h.kind === "area" ? `![Marked area](${await picture(h)})\n\n` : h.quote ? `> ${h.quote.replace(/\s+/g, " ")}\n>\n> ` : ""}[Page ${h.page}](${link(h)})${h.comment ? `\n\n${h.comment}` : ""}`;
+  const sendNote = async (list) => {
+    try {
+      const parts = [];
+      for (const h of list) parts.push(await asNote(h));
+      const n = await post("/api/notes", { title: list.length === 1 ? (list[0].comment || list[0].quote || d.title).replace(/\s+/g, " ").slice(0, 80) : `Highlights: ${d.title}`.slice(0, 120), body: parts.join("\n\n"), course_id: d.course === "General" ? null : d.course_id });
+      pop.hidden = true; Hub.go(`#/notes?id=${n.id}`);
+    } catch (err) { toast(err.message); }
+  };
+  const makeCard = (h, at) => {
+    pop.innerHTML = `<b>New flashcard</b><textarea class="input" rows="2" data-front placeholder="Question">${esc(h.comment)}</textarea><textarea class="input" rows="4" data-back placeholder="Answer">${esc(h.quote)}</textarea><div class="row"><button class="btn small" data-no>Cancel</button><span class="spacer"></span><button class="btn small primary" data-yes>Add card</button></div>`;
+    place(at); $("[data-front]", pop).focus();
+    $("[data-no]", pop).onclick = () => openMark(h, at);
+    $("[data-yes]", pop).onclick = async () => {
+      const front = $("[data-front]", pop).value.trim(), back = $("[data-back]", pop).value.trim();
+      if (!front || !back) return toast("Fill in the question and the answer");
+      try { await post("/api/study/notes", { kind: "basic", front, back: `${back}\n(${d.title}, p. ${h.page})`, course_id: d.course === "General" ? null : d.course_id }); pop.hidden = true; toast("Card added"); } catch (err) { toast(err.message); }
+    };
   };
   const place = (r) => { pop.hidden = false; const w = pop.offsetWidth, h = pop.offsetHeight; pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`; pop.style.top = `${r.bottom + h + 12 > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8}px`; };
   const readSel = () => {
@@ -114,9 +144,16 @@ export async function renderReader(el, { params, path }) {
   /* side panel */
   const side = () => {
     el.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === tab));
-    if (tab === "marks") panel.innerHTML = d.marks.sort((a, b) => a.page - b.page || (a.rects[0]?.[1] || 0) - (b.rects[0]?.[1] || 0)).map((h) => `<button class="rd-row hl-${h.color}" data-go="${h.page}" data-open="${h.id}"><span class="faint small">p. ${h.page}${h.detached ? " · text changed in the file" : ""}</span>${h.quote ? `<q>${esc(h.quote.slice(0, 220))}</q>` : `<span>Marked area</span>`}${h.comment ? `<b>${esc(h.comment)}</b>` : ""}</button>`).join("") + (d.marks.length ? `<a class="btn small" href="/api/library/highlights.md?item=${id}">Export</a>` : `<p class="muted small">Select text to highlight it or add a comment. Use “Mark area” for handwriting and figures.</p>`);
+    if (tab === "marks") panel.innerHTML = d.marks.sort((a, b) => a.page - b.page || (a.rects[0]?.[1] || 0) - (b.rects[0]?.[1] || 0)).map((h) => `<button class="rd-row hl-${h.color}" data-go="${h.page}" data-open="${h.id}"><span class="faint small">p. ${h.page}${h.detached ? " · text changed in the file" : ""}</span>${h.quote ? `<q>${esc(h.quote.slice(0, 220))}</q>` : `<span>Marked area</span>`}${h.comment ? `<b>${esc(h.comment)}</b>` : ""}</button>`).join("") + (d.marks.length ? `<a class="btn small" href="/api/library/highlights.md?item=${id}">Export</a> <button class="btn small" data-allnote>Put all in a note</button>` : `<p class="muted small">Select text to highlight it or add a comment. Use “Mark area” for handwriting and figures.</p>`);
     if (tab === "toc") panel.innerHTML = d.toc.map(([l, t, p]) => `<button class="rd-row" style="padding-left:${10 * l}px" data-go="${p}">${esc(t)}<span class="faint small">${p}</span></button>`).join("") || `<p class="muted small">This file has no outline.</p>`;
     if (tab === "find") { panel.innerHTML = `<form><input class="input" type="search" placeholder="Find in this file"></form><div></div>`; $("form", panel).onsubmit = async (e) => { e.preventDefault(); const q = $("input", panel).value, { hits } = await api(`${base}/find?q=${encodeURIComponent(q)}`); panel.lastElementChild.innerHTML = hits.map((h) => `<button class="rd-row" data-go="${h.page}"><span class="faint small">p. ${h.page}${h.count > 1 ? ` · ${h.count} times` : ""}</span>${esc(h.snippet)}</button>`).join("") || `<p class="muted small">Not found.</p>`; }; $("input", panel).focus(); }
+    if (tab === "related") {
+      const n = current;
+      api(`${base}/related?page=${n}`).then(({ pages: list }) => {
+        if (tab !== "related" || n !== current) return;
+        panel.innerHTML = `<p class="muted small">In your other files, like page ${n}:</p>` + (list.map((r) => `<a class="rd-row" href="#/library/${r.item_id}?page=${r.page}"><b>${esc(r.title)}</b><span class="faint small">${esc(r.course)}, p. ${r.page}</span><span>${esc(r.snippet)}</span></a>`).join("") || `<p class="muted small">Nothing close enough.</p>`);
+      }).catch((err) => toast(err.message));
+    }
     if (tab === "text") {
       const n = current, t = d.transcripts[n];
       panel.innerHTML = `<p class="muted small">Page ${n}. ${t ? (t.edited ? "Edited by you, kept as is." : t.model === "supernote" ? "Read by your Supernote." : `${icon("cloud")} Read by Claude.`) : "Type what this page says to make it searchable."}</p><textarea class="input" rows="14">${esc(t?.text || "")}</textarea><div class="row wrap"><button class="btn small primary" data-sv>Save text</button>
@@ -125,11 +162,14 @@ export async function renderReader(el, { params, path }) {
       panel.querySelectorAll("[data-tr]").forEach((b) => { b.onclick = async () => { b.disabled = true; b.textContent = "Reading…"; try { const r = await post(`${base}/transcribe`, b.dataset.tr === "1" ? { pages: [n] } : {}); d.transcripts = (await api(base)).transcripts; toast(`${r.done + r.cached} read, ${r.skipped} skipped`); } catch (err) { toast(err.message); } if (tab === "text") side(); }; });
     }
   };
-  el.querySelector(".rd-side").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"), t = e.target.closest("[data-t]"); if (t) { tab = t.dataset.t; side(); } if (b) { go(+b.dataset.go); if (innerWidth < 900) $(".rd", el).classList.remove("side"); } });
+  el.querySelector(".rd-side").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"), t = e.target.closest("[data-t]"); if (e.target.closest("[data-allnote]")) return sendNote(d.marks); if (t) { tab = t.dataset.t; side(); } if (b) { go(+b.dataset.go); if (innerWidth < 900) $(".rd", el).classList.remove("side"); } });
+  const night = (on) => { pages.classList.toggle("night", on); $("[data-night]", el).setAttribute("aria-pressed", on); localStorage.setItem("studyhub.night", on ? 1 : ""); };
+  night(!!localStorage.getItem("studyhub.night"));
   const bump = (v) => { const keep = current; zoom = Math.min(2.4, Math.max(0.5, zoom + v * 0.15)); localStorage.setItem("studyhub.zoom", zoom); setZoom(); pages.querySelectorAll("[data-on]").forEach((p) => { p.innerHTML = ""; delete p.dataset.on; io.unobserve(p); io.observe(p); }); go(keep); };
   $(".rd-bar", el).addEventListener("click", async (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.zoom) bump(+b.dataset.zoom);
+    if ("night" in b.dataset) night(!pages.classList.contains("night"));
     if ("area" in b.dataset) { area = !area; b.setAttribute("aria-pressed", area); pages.classList.toggle("area", area); }
     if ("side" in b.dataset) $(".rd", el).classList.toggle("side");
     if ("list" in b.dataset) { d.status = d.status === "none" ? "to_read" : d.status === "done" ? "reading" : "done"; await post("/api/library/items", { ids: [id], status: d.status }); b.textContent = d.status === "done" ? "Finished ✓" : "Mark finished"; toast(d.status === "done" ? "Finished" : "On your reading list"); }

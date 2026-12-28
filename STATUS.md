@@ -30,6 +30,9 @@ sample data and with an empty database, and a clean install of requirements.txt.
 | Study: spaced-repetition cards, quizzes, mistakes, focus timer, planner, Anki import and export (PR 12) | Combined |
 | Tools: engineering toolbox, formulas, grades and GPA, launcher, money, internships (PR 10) | Combined |
 
+Second round, also combined: study plan works around classes, real math on cards, Anki progress (PR 14); highlights to
+flashcards and notes (PR 15); class editing and reminders (PR 16); scheduled agent jobs, off by default (PR 17).
+
 Left out or not done: local AI (deferred on purpose), written answers in Chat (still sources only), anything on
 real course files, and any run on Windows. Supernote import is optional (requirements-optional.txt).
 

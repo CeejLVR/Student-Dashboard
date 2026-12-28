@@ -21,12 +21,14 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ingest.chunking import LIGATURES
+
 CODE = {".py", ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".js", ".ts", ".v", ".sv", ".vhd", ".vhdl", ".s", ".asm",
         ".m", ".sql", ".sh", ".json", ".toml", ".yaml", ".yml", ".csv", ".tex", ".r", ".rs", ".go"}
 TEXT = {".txt", ".log"}
 MARKDOWN = {".md", ".markdown"}
 WEB = {".html", ".htm"}
-IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 OFFICE_ONLY = {".ppt", ".doc", ".odt", ".odp", ".rtf"}  # need LibreOffice or Microsoft Office
 KINDS = {".pdf": "pdf", ".pptx": "slides", ".ppt": "slides", ".odp": "slides", ".docx": "doc", ".doc": "doc",
          ".odt": "doc", ".rtf": "doc", ".note": "note", ".epub": "book", ".ipynb": "code",
@@ -123,7 +125,7 @@ def _read_pdf(path: Path, kind: str, view: Path | None, converter: str) -> Conve
     with pymupdf.open(path) as doc:
         if doc.needs_pass:
             raise ConvertError("is password-protected. Save a copy without the password and add that")
-        pages = [Page(p.get_text("text", sort=True).replace("\xa0", " ")) for p in doc]
+        pages = [Page(p.get_text("text", sort=True).replace("\xa0", " ").translate(LIGATURES)) for p in doc]
         meta = doc.metadata or {}
         toc = [[lvl, t[:200], pg] for lvl, t, pg in doc.get_toc(simple=True) if pg >= 1][:500]
     for p in pages:
@@ -247,6 +249,13 @@ def _shrink(data: bytes, limit: int, quality: int = 85) -> bytes:
 def _image_pdf(path: Path, out: Path) -> None:
     import pymupdf
 
+    if path.suffix.lower() in (".heic", ".heif"):  # iPhone photos
+        try:
+            import pillow_heif
+        except ImportError as e:
+            raise ConvertError("is an iPhone photo, which needs an add-on. In the Study Hub folder run: "
+                               "pip install -r requirements-optional.txt") from e
+        pillow_heif.register_heif_opener()
     data = _shrink(path.read_bytes(), 2600, 90)
     pix = pymupdf.Pixmap(data)
     scale = 612 / max(pix.width, 1)

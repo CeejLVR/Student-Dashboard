@@ -11,7 +11,7 @@ import json
 
 from common import cloud
 from common.features import Feature, Response, match_all
-from features.agents import access, changes, folders, health, memory, runner, skills, starter
+from features.agents import access, changes, folders, health, memory, runner, schedule, skills, starter
 from features.agents.db import SCHEMA, clean, now
 
 feature = Feature("agents", title="Agents and memory", icon="spark", schema=SCHEMA)
@@ -35,7 +35,7 @@ def overview(ctx):
     for a in agents:
         a["connect"] = runner.server_command(ctx.cfg, a["key"])
     return {"agents": agents, "areas": {k: {"label": v[0], "max": v[1]} for k, v in access.areas().items()},
-            "runs": runs, "pending": _changes(c, "pending"), "cloud": cloud.enabled(c, ctx.cfg),
+            "runs": runs, "schedules": schedule.list_all(c), "pending": _changes(c, "pending"), "cloud": cloud.enabled(c, ctx.cfg),
             "profile": ctx.setting("profile", {"about": "", "rules": ""})}
 
 
@@ -69,6 +69,21 @@ def delete_agent(ctx, id):
 @feature.post("agents/<int:id>/run")
 def run_agent(ctx, id):
     return runner.start(ctx.conn, ctx.cfg, id, ctx.body.get("task"))
+
+
+@feature.post("schedules")
+def new_schedule(ctx):
+    return schedule.save(ctx.conn, ctx.body)
+
+
+@feature.post("schedules/<int:id>")
+def edit_schedule(ctx, id):
+    return schedule.save(ctx.conn, ctx.body, id)
+
+
+@feature.delete("schedules/<int:id>")
+def delete_schedule(ctx, id):
+    return schedule.delete(ctx.conn, id)
 
 
 @feature.post("runs/<int:id>/stop")

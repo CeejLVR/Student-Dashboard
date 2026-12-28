@@ -15,6 +15,7 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta
+from importlib.util import find_spec
 
 from features.notes import schema, store
 from tracker import store as tracker_store
@@ -97,7 +98,7 @@ def suggest(conn: sqlite3.Connection, text: str, course_id: int | None = None) -
     else:
         to = "note"
     title = re.sub(r"^(#+|[-*]|\[ \])\s*|^(todo|task|note|idea)\s*[:-]\s*", "", first, flags=re.I).strip()
-    return {"to": to, "title": title[:120] or "Capture", "course_id": course_id, "due": due, "tasky": tasky}
+    return {"to": to, "title": title[:120] or "Capture", "course_id": course_id, "due": due}
 
 
 def _item(r: sqlite3.Row) -> dict:
@@ -227,6 +228,53 @@ def _to_assignment(conn, cfg, item, o):
     return {"id": a["id"], "label": o["title"], "url": "#/tracker"}
 
 
+def _to_task(conn, cfg, item, o):
+    from features.planner import tasks
+
+    notes = "" if o["text"].strip() == o["title"] else o["text"]
+    t = tasks.create(conn, {"title": o["title"], "due_at": o["due"], "course_id": o["course_id"], "notes": notes})
+    return {"id": t["id"], "label": t["title"], "url": "#/tasks"}
+
+
+def _undo_task(conn, cfg, result):
+    from features.planner import tasks
+
+    try:
+        tasks.delete(conn, result["id"])
+    except KeyError:
+        pass
+
+
+def _to_library(conn, cfg, item, o):
+    """Save the first link as a page to read. Anything typed around the link becomes the item's note."""
+    from common.features import Ctx
+    from features import library
+
+    m = _URL.search(o["text"])
+    if not m:
+        raise ValueError("there is no link in this one; the library takes web links")
+    url = m.group(0).rstrip(".,;:!?)]}'\"")
+    r = library.save_clip(Ctx(conn, cfg, body={"url": url, "course_id": o["course_id"], "read_later": True}, feature="library"))
+    rest = " ".join(o["text"].replace(url, " ", 1).split()).strip(" .,;:-")
+    existed = bool(r.get("duplicate") or r.get("unchanged"))
+    title = conn.execute("SELECT title FROM lib_files WHERE item_id = ?", (r["item_id"],)).fetchone()
+    if rest and not existed:
+        library.change_items(Ctx(conn, cfg, body={"ids": [r["item_id"]], "note": rest}, feature="library"))
+    return {"id": r["item_id"], "label": (title and title["title"]) or url, "url": f"#/library/{r['item_id']}",
+            "existed": existed}
+
+
+def _undo_library(conn, cfg, result):
+    from common.features import Ctx, NotFound
+    from features import library
+
+    if not result.get("existed"):
+        try:
+            library.remove(Ctx(conn, cfg, feature="library"), result["id"])
+        except NotFound:
+            pass
+
+
 def _undo_append(conn, cfg, result):
     try:
         n = store.get_note(conn, result["id"])
@@ -248,3 +296,7 @@ register("note", "New note", _to_note, lambda conn, cfg, r: store.trash_note(con
 register("daily", "Daily note", _to_daily, _undo_append)
 register("append", "Add to a note", _to_existing, _undo_append)
 register("assignment", "Deadline", _to_assignment, _undo_assignment)
+if find_spec("features.planner"):
+    register("task", "Task", _to_task, _undo_task)
+if find_spec("features.library"):
+    register("library", "Library", _to_library, _undo_library)

@@ -51,6 +51,15 @@ CREATE TABLE IF NOT EXISTS note_versions (    -- the text as it was before a cha
 );
 CREATE INDEX IF NOT EXISTS note_versions_note ON note_versions(note_id);
 
+CREATE TABLE IF NOT EXISTS note_cards (       -- flashcards made from "question :: answer" lines
+    study_id INTEGER PRIMARY KEY,             -- study_notes.id
+    note_id  INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    front    TEXT NOT NULL,                   -- the line as last sent, to spot edits
+    back     TEXT NOT NULL,
+    made_at  TEXT NOT NULL                    -- study_notes.created_at: SQLite can reuse a deleted id
+);
+CREATE INDEX IF NOT EXISTS note_cards_note ON note_cards(note_id);
+
 CREATE TABLE IF NOT EXISTS note_templates (
     id      INTEGER PRIMARY KEY,
     key     TEXT UNIQUE,                      -- set for built-in templates
@@ -103,7 +112,7 @@ END;
 
 def ensure(conn: sqlite3.Connection) -> None:
     """Create the notes tables if this database does not have them yet."""
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'inbox_status'").fetchone():
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'note_cards_note'").fetchone():
         return
     conn.executescript(SCHEMA)
     try:

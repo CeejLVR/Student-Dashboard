@@ -15,7 +15,7 @@ from common import features as mods
 from features.agents import access, folders, memory, skills
 from features.agents.db import clean, no_secrets, now
 
-SKIP = {"agents", "agent_activity", "agent_changes", "agent_runs", "meta", "cloud_usage"}
+SKIP = {"agents", "agent_activity", "agent_changes", "agent_runs", "agent_schedules", "meta", "cloud_usage"}
 
 
 def _q(name: str) -> str:
