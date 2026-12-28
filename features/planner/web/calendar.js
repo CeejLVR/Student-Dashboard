@@ -192,6 +192,14 @@ Hub.feature("planner", {
     const { agenda, next } = await api(`${P}/today`), now = `${todayStr()}T${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`;
     el.innerHTML = agenda.length ? `<ul class="pl-list">${agenda.map((x) => `<li class="pl-row ${x.end <= now ? "done" : ""}" style="--cc:${colorOf(x)}"><i class="dot" style="margin-top:7px"></i><div class="pl-main"><span class="pl-title">${esc(x.title)}</span><div class="pl-meta">${hm(x.start)} to ${hm(x.end)}${x.location ? ` · ${esc(x.location)}` : ""}${next && x.start === next.start && x.id === next.id ? `<span class="chip accent">${x.start <= now ? "Now" : "Next"}</span>` : ""}</div></div></li>`).join("")}</ul>` : '<div class="empty">Nothing scheduled today.</div>';
   } }],
+  settings: { title: "Planning", async render(el) {
+    const p = await api(`${P}/prefs`);
+    el.innerHTML = `<form class="card-pad" style="display:grid;gap:12px"><p class="muted small" style="margin:0">Used by the calendar and Plan my day.</p>
+      <div class="grid2">${field("Plan work from", `<input class="input" type="time" name="day_start" required value="${esc(p.day_start)}">`)}${field("Until", `<input class="input" type="time" name="day_end" required value="${esc(p.day_end)}">`)}</div>
+      <div class="grid3">${field("Longest block (min)", `<input class="input" type="number" min="25" max="240" name="max_block" required value="${p.max_block}">`)}${field("Break between (min)", `<input class="input" type="number" min="0" max="60" name="break_min" required value="${p.break_min}">`)}
+      ${field("Week starts on", `<select class="input" name="week_start"><option value="0">Monday</option><option value="6" ${p.week_start === 6 ? "selected" : ""}>Sunday</option></select>`)}</div><div><button class="btn primary">Save</button></div></form>`;
+    $("form", el).addEventListener("submit", async (e) => { e.preventDefault(); try { await post(`${P}/prefs`, Object.fromEntries(new FormData(e.target))); toast("Saved"); } catch (err) { toast(err.message); } });
+  } },
   actions: [{ id: "planner.event", title: "New event", icon: "today", keywords: "calendar meeting", run: () => Hub.capture({ type: "event" }) }],
   captures: [{ id: "event", label: "Event", icon: "today", prefixes: ["event", "meet"], placeholder: "study group thu 3-5pm", async submit(text) {
     const e = await post(`${P}/events/quick`, { text });

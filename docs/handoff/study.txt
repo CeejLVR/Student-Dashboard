@@ -1,0 +1,17 @@
+STUDY FEATURE: where it stands
+
+Code: study/ (logic, one file per area), features/study/ (routes, demo data, web/ pages), tests/test_study.py.
+Built: flashcards (basic, both ways, cloze, picture with boxes) on py-fsrs, review with keyboard and undo, cram,
+  Anki import (.apkg old and new format, with progress) and export, pasted lists, question bank, practice and timed
+  quizzes, mistake log, focus timer, planner, exam prep with readiness, topics with confidence and gaps, statistics,
+  Today widgets, Ctrl+K actions, capture type "card", agent tools, search.
+New packages: fsrs, genanki, zstandard (run: pip install -r requirements.txt).
+
+Not done / ideas:
+- Not tried on a real Anki deck exported from Christian's Anki, or on his real database.
+- FSRS uses default parameters (tuning them to his reviews needs PyTorch).
+- Anki export sends cards as new; schedules do not go back to Anki.
+- Planner does not read class times from the planning feature's calendar; it only uses the study windows he sets.
+- Study blocks are not sent to Google Calendar.
+- Math shows a small built-in subset of LaTeX (uses KaTeX instead if another feature loads window.katex).
+- AI-made cards and questions: add through the existing agent tools study add_card / add_question.
