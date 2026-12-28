@@ -27,7 +27,7 @@ def home(ctx):
     today = _day(ctx)
     week_end = today + timedelta(days=prefs(ctx.conn)["horizon_days"])
     schema.adopt_loose_cards(ctx.conn)
-    return {"sessions": planner.sessions(ctx.conn, today, week_end), "due": cards.due_count(ctx.conn, None, ctx.now),
+    return {"sessions": planner.with_clashes(ctx.conn, planner.sessions(ctx.conn, today, week_end), ctx.now), "due": cards.due_count(ctx.conn, None, ctx.now),
             "exams": exams.upcoming(ctx.conn, ctx.now), "focus": focus.current(ctx.conn, ctx.now),
             "week": stats.week(ctx.conn, ctx.now), "streak": stats.streak(ctx.conn, ctx.now),
             "work": [{k: (iso(v) if k in ("due", "from") else v) for k, v in w.items()}
