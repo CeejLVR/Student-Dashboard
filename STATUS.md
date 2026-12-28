@@ -20,7 +20,14 @@ Feature modules: see "Features combined" below. Per-part hand-off notes: docs/ha
 
 ### Features combined
 
-(filled in as each feature branch is merged)
+| Feature | State |
+| --- | --- |
+| Agents and memory (PR 6) | Combined |
+| Library: imports, reader, highlights, clips, reading list (PR 7) | Combined |
+| Notes and inbox (PR 8) | Combined |
+| Planner: tasks, projects, calendar, habits, goals, review | Not combined yet |
+| Study: flashcards, quizzes, timer, planner | Not combined yet |
+| Tools: calculators, launcher, money, internships, grades | Not combined yet |
 
 ## Dashboard (front end)
 

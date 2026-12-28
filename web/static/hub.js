@@ -245,7 +245,7 @@ const Hub = (() => {
       } },
       { id: "plan", title: "Today's plan", icon: "clock", size: "s", default: true, link: "#/study", async render(el) { el.innerHTML = planSlots((await overview()).plan); } },
       { id: "courses", title: "Courses", icon: "study", size: "l", default: true, link: "#/tracker", async render(el) {
-        el.innerHTML = `<div class="courses">${(await overview()).courses.map(courseCard).join("") || `<div class="empty">No courses yet. Add one on the Tracker page.</div>`}</div>`;
+        el.innerHTML = `<div class="courses">${(await overview()).courses.filter((c) => c.name !== "General").map(courseCard).join("") || `<div class="empty">No courses yet. Add one on the Tracker page.</div>`}</div>`;
       } },
       { id: "gaps", title: "Gaps in your notes", icon: "alert", size: "s", default: true, async render(el) {
         const gaps = (await overview()).gaps;

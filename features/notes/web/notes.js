@@ -382,7 +382,7 @@ Hub.feature("notes", {
   pages: [{ id: "notes", title: "Notes", icon: "nt-note", group: "knowledge", render: page }],
   widgets: [{ id: "notes.recent", title: "Recent notes", icon: "nt-note", size: "s", default: true, link: "#/notes", async render(el) {
     const { notes } = await api("/api/notes?limit=5");
-    el.innerHTML = notes.map((n) => `<a class="nt-back-row" href="#/notes?id=${n.id}"><b>${esc(n.title)}</b><span>${esc(n.excerpt)}</span></a>`).join("") || `<p class="faint small">Your latest notes show up here.</p>`;
+    el.innerHTML = `<div class="card-pad" style="padding-top:4px">${notes.map((n) => `<a class="nt-back-row" href="#/notes?id=${n.id}"><b>${esc(n.title)}</b><span>${esc(n.excerpt)}</span></a>`).join("") || `<p class="faint small">Your latest notes show up here.</p>`}</div>`;
   } }],
   actions: [
     { id: "notes.new", title: "New note", icon: "nt-note", keywords: "write lecture lab template", run: () => newNote() },

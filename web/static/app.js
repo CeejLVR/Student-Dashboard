@@ -188,8 +188,9 @@ const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 /* ---------- Courses and colours */
 function setCourses(list) {
   state.courses = list;
-  list.forEach((c, i) => {
-    state.colors[c.name] = settings.courseColors[c.name] || `var(--c${(i % 4) + 1})`;
+  let i = 0; // "General" holds files that aren't for a course, so it doesn't use up a colour
+  list.forEach((c) => {
+    state.colors[c.name] = settings.courseColors[c.name] || (c.name === "General" ? "var(--c5)" : `var(--c${(i++ % 4) + 1})`);
     state.colors[c.code] = state.colors[c.name];
   });
 }
