@@ -16,7 +16,7 @@ Updated 2026-12-28.
 Hub, done: feature modules (docs/feature-modules.md), Ctrl+K palette, quick capture (Alt+C), search across
 everything, arrangeable Today widgets, grouped navigation, backup/restore/export, Windows launcher.
 Tested on Linux with Chromium at desktop and phone widths; the .bat files have not been run on Windows yet.
-All 12 feature modules are combined: 150 tests passing (1 skipped), a click-through of all 22 pages at desktop and phone widths, with
+All 12 feature modules are combined: 180 passed, 2 skipped, a click-through of all 22 pages at desktop and phone widths, with
 sample data and with an empty database, and a clean install of requirements.txt. Per-part hand-off notes: docs/handoff/*.txt.
 
 ### Features combined
@@ -31,10 +31,13 @@ sample data and with an empty database, and a clean install of requirements.txt.
 | Tools: engineering toolbox, formulas, grades and GPA, launcher, money, internships (PR 10) | Combined |
 
 Second round, also combined: study plan works around classes, real math on cards, Anki progress (PR 14); highlights to
-flashcards and notes (PR 15); class editing and reminders (PR 16); scheduled agent jobs, off by default (PR 17).
+flashcards and notes (PR 15); class editing and reminders (PR 16); scheduled agent jobs, off by default (PR 17);
+starting PC programs from the launcher, function plotter, MIPS tool (PR 18); learned time estimates (PR 19); notes linked
+to tasks, library, cards and tracker (PR 20); search fixes (PR 21); review fixes (PR 22): other websites can't trigger
+actions, restore checks everything before it changes anything, failed agent suggestions are kept.
 
 Left out or not done: local AI (deferred on purpose), written answers in Chat (still sources only), anything on
-real course files, and any run on Windows. Supernote import is optional (requirements-optional.txt).
+real course files, and any run of the launcher on Windows. Supernote import is optional (requirements-optional.txt).
 
 ## Dashboard (front end)
 
