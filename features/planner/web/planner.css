@@ -70,3 +70,7 @@
   .pl-week { max-height: 68vh; }
   .pl-title { padding: 2px 0; }
 }
+.pl-remind { position: fixed; right: 18px; bottom: 18px; z-index: 45; display: grid; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.pl-remind .card { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; border-left: 3px solid var(--accent); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+.pl-remind a { flex: 1; min-width: 0; color: var(--ink); display: grid; } .pl-remind span { font-size: 13px; color: var(--ink-2); }
+@media (max-width: 760px) { .pl-remind { right: 16px; bottom: 84px; } }

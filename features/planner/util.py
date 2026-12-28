@@ -12,7 +12,9 @@ DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 PREFS_KEY = "planner"
-PREFS = {"day_start": "09:00", "day_end": "21:00", "max_block": 90, "break_min": 10, "week_start": 0}
+PREFS = {"day_start": "09:00", "day_end": "21:00", "max_block": 90, "break_min": 10, "week_start": 0,
+         # reminders, in minutes before; 0 turns one kind off
+         "remind": True, "remind_start": 10, "remind_task": 30, "remind_due": 1440, "remind_morning": True}
 
 
 def now_local() -> datetime:
@@ -189,6 +191,14 @@ def set_prefs(conn: sqlite3.Connection, data: dict) -> dict:
         p["max_block"] = integer(data["max_block"], "longest block", 25, 240, none_ok=False)
     if "break_min" in data:
         p["break_min"] = integer(data["break_min"], "break", 0, 60, none_ok=False)
+    for k, label in (("remind_start", "class reminder"), ("remind_task", "task reminder"), ("remind_due", "deadline reminder")):
+        if k in data:
+            p[k] = integer(data[k], label, 0, 10080, none_ok=False)
+    for k in ("remind", "remind_morning"):
+        if k in data:
+            if not isinstance(data[k], bool):
+                raise ValueError(f"{k} must be true or false")
+            p[k] = data[k]
     if "week_start" in data:
         p["week_start"] = 6 if integer(data["week_start"], "week start", 0, 6) == 6 else 0
     conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "

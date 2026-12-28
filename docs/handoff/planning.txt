@@ -9,6 +9,9 @@ BUILT AND WORKING
 - Other calendars: read-only from an .ics link or file.
 - Plan my day: suggests time blocks around classes and events. No AI.
 - Habits (streaks, rest days), Goals (milestones, number, tasks), Weekly review with a six-week workload.
+- Edit a class in place: Calendar > Class schedule > Edit, or tap a class.
+- Reminders (reminders.py, web/reminders.js): classes, events, tasks, deadlines, exams, morning list.
+  Lead times are in Settings > Reminders.
 - Settings > Planning: planning hours, longest block, break length, week start.
 - Today cards, Ctrl+K actions, "task" and "event" capture, search, agent tools, demo data.
 
