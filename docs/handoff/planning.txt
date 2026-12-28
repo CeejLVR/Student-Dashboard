@@ -1,0 +1,5 @@
+PLANNING (tasks, projects, calendar, schedule, habits, goals, weekly review)
+Branch: claude/project-thread-5vy4yh, based on claude/project-thread-6ehizw (PR 4). Targets claude/second-brain.
+
+Done so far: planner/schema.py, quickadd.py, recur.py, tasks.py, projects.py, ics.py
+Next: planner/calendar.py, habits.py, goals.py, review.py, routes.py, web/static/planner*.js/css, tests, hub registration
