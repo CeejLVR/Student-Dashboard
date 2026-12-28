@@ -284,6 +284,12 @@ def agent_tools() -> dict[str, Tool]:
 
 def seed_demo(conn: sqlite3.Connection, cfg: dict) -> None:
     for f in features().values():
-        if f.demo_fn:
+        if not f.demo_fn:
+            continue
+        try:
             f.demo_fn(Ctx(conn, cfg, feature=f.id))
             conn.commit()
+        except Exception as e:  # the demo opens without this module's samples
+            conn.rollback()
+            load_errors[f.id] = f"demo data: {e}"
+            print(f"Feature '{f.id}' could not add its demo data: {e}", file=sys.stderr)
