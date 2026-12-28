@@ -220,3 +220,36 @@ def test_marked_area_becomes_a_picture(ctx, tmp_path):
     W, H = lib.open_item(ctx, i)["sizes"][0]
     pic = Image.open(io.BytesIO(lib.highlight_image(ctx, h["id"]).body))
     assert pic.width / pic.height == pytest.approx(0.4 * W / (0.2 * H), rel=0.02)
+
+
+def test_related_pages_come_from_other_files(ctx, tmp_path):
+    a = put(ctx, "a.pdf", pdf([HAZARDS], tmp_path))[0]["item_id"]
+    b = put(ctx, "b.txt", b"Pipeline hazard review: forwarding removes stalls when an instruction needs a result.")[0]["item_id"]
+    put(ctx, "c.txt", b"Laplace transforms turn derivatives into algebra.")
+    got = lib.related(Ctx(ctx.conn, ctx.cfg, query={"page": "1"}), a)["pages"]
+    assert [r["item_id"] for r in got] == [b]
+
+
+def test_command_line_files_keep_their_text_when_moved(ctx, tmp_path):
+    from ingest.pipeline import ingest_folder
+
+    folder = tmp_path / "Old" / "CSE 341 Computer Organization"
+    folder.mkdir(parents=True)
+    make_pdf(folder / "one.pdf", [HAZARDS])
+    make_pdf(folder / "gone.pdf", ["Branch prediction guesses the outcome of a branch early."])
+    ctx.cfg["ingest"]["stable_wait_s"] = 0
+    ingest_folder(ctx.conn, ctx.cfg, tmp_path / "Old")
+    importer.adopt(ctx.conn)
+    (folder / "gone.pdf").unlink()
+    ids = [i["id"] for i in lib.list_items(ctx)["items"]]
+    math = ctx.conn.execute("SELECT id FROM courses WHERE name LIKE 'MTH%'").fetchone()["id"]
+    ctx.body = {"ids": ids, "course_id": math}
+    lib.change_items(ctx)
+    for word in ("forwarding", "prediction"):
+        assert ctx.conn.execute("SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?", (word,)).fetchone()[0] == 1
+
+
+def test_joined_letters_are_searchable(ctx):
+    put(ctx, "o.md", b"Office hours: this fixes the efficient workflow")
+    for word in ("office", "fixes", "efficient", "workflow"):
+        assert ctx.conn.execute("SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?", (word,)).fetchone()[0] == 1

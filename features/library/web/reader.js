@@ -16,7 +16,7 @@ export async function renderReader(el, { params, path }) {
       <button class="btn small" data-list>${d.status === "none" ? "Read later" : d.status === "done" ? "Finished ✓" : "Mark finished"}</button>
       <a class="btn small" href="${base}/original" download>File</a><button class="btn small" data-side>Notes</button></div>
     <div class="rd-main"><div class="rd-pages" tabindex="0">${d.problem ? `<div class="card empty"><b>${esc(d.problem)}</b></div>` : ""}${d.sizes.map(([w, h], i) => `<div class="rd-pg" data-n="${i + 1}" style="aspect-ratio:${w}/${h}"></div>`).join("")}</div>
-      <aside class="rd-side card"><div class="tabs">${[["marks", "Highlights"], ["toc", "Outline"], ["text", "Page text"], ["find", "Find"]].map(([k, l]) => `<button class="chip" data-t="${k}">${l}</button>`).join("")}</div><div data-panel></div></aside></div>
+      <aside class="rd-side card"><div class="tabs">${[["marks", "Highlights"], ["toc", "Outline"], ["text", "Page text"], ["related", "Related"], ["find", "Find"]].map(([k, l]) => `<button class="chip" data-t="${k}">${l}</button>`).join("")}</div><div data-panel></div></aside></div>
     <div class="rd-pop card" hidden></div></div>`;
   const pages = $(".rd-pages", el), panel = $("[data-panel]", el), pop = $(".rd-pop", el), pg = (n) => $(`.rd-pg[data-n="${n}"]`, pages);
   const setZoom = () => pages.style.setProperty("--w", `${Math.round(860 * zoom)}px`);
@@ -50,7 +50,7 @@ export async function renderReader(el, { params, path }) {
     const mid = pages.scrollTop + pages.clientHeight / 3; let n = 1;
     for (const p of pages.querySelectorAll(".rd-pg")) { if (p.offsetTop <= mid) n = +p.dataset.n; else break; }
     const end = pages.scrollTop + pages.clientHeight >= pages.scrollHeight - 4; if (end) n = d.sizes.length;
-    if (n !== current) { current = n; if (tab === "text") side(); }
+    if (n !== current) { current = n; if (tab === "text" || tab === "related") side(); }
     if (document.activeElement !== $("[data-page]", el)) $("[data-page]", el).value = current;
     seen();
   };
@@ -147,6 +147,13 @@ export async function renderReader(el, { params, path }) {
     if (tab === "marks") panel.innerHTML = d.marks.sort((a, b) => a.page - b.page || (a.rects[0]?.[1] || 0) - (b.rects[0]?.[1] || 0)).map((h) => `<button class="rd-row hl-${h.color}" data-go="${h.page}" data-open="${h.id}"><span class="faint small">p. ${h.page}${h.detached ? " · text changed in the file" : ""}</span>${h.quote ? `<q>${esc(h.quote.slice(0, 220))}</q>` : `<span>Marked area</span>`}${h.comment ? `<b>${esc(h.comment)}</b>` : ""}</button>`).join("") + (d.marks.length ? `<a class="btn small" href="/api/library/highlights.md?item=${id}">Export</a> <button class="btn small" data-allnote>Put all in a note</button>` : `<p class="muted small">Select text to highlight it or add a comment. Use “Mark area” for handwriting and figures.</p>`);
     if (tab === "toc") panel.innerHTML = d.toc.map(([l, t, p]) => `<button class="rd-row" style="padding-left:${10 * l}px" data-go="${p}">${esc(t)}<span class="faint small">${p}</span></button>`).join("") || `<p class="muted small">This file has no outline.</p>`;
     if (tab === "find") { panel.innerHTML = `<form><input class="input" type="search" placeholder="Find in this file"></form><div></div>`; $("form", panel).onsubmit = async (e) => { e.preventDefault(); const q = $("input", panel).value, { hits } = await api(`${base}/find?q=${encodeURIComponent(q)}`); panel.lastElementChild.innerHTML = hits.map((h) => `<button class="rd-row" data-go="${h.page}"><span class="faint small">p. ${h.page}${h.count > 1 ? ` · ${h.count} times` : ""}</span>${esc(h.snippet)}</button>`).join("") || `<p class="muted small">Not found.</p>`; }; $("input", panel).focus(); }
+    if (tab === "related") {
+      const n = current;
+      api(`${base}/related?page=${n}`).then(({ pages: list }) => {
+        if (tab !== "related" || n !== current) return;
+        panel.innerHTML = `<p class="muted small">In your other files, like page ${n}:</p>` + (list.map((r) => `<a class="rd-row" href="#/library/${r.item_id}?page=${r.page}"><b>${esc(r.title)}</b><span class="faint small">${esc(r.course)}, p. ${r.page}</span><span>${esc(r.snippet)}</span></a>`).join("") || `<p class="muted small">Nothing close enough.</p>`);
+      }).catch((err) => toast(err.message));
+    }
     if (tab === "text") {
       const n = current, t = d.transcripts[n];
       panel.innerHTML = `<p class="muted small">Page ${n}. ${t ? (t.edited ? "Edited by you, kept as is." : t.model === "supernote" ? "Read by your Supernote." : `${icon("cloud")} Read by Claude.`) : "Type what this page says to make it searchable."}</p><textarea class="input" rows="14">${esc(t?.text || "")}</textarea><div class="row wrap"><button class="btn small primary" data-sv>Save text</button>

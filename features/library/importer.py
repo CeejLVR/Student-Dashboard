@@ -15,7 +15,7 @@ from ingest import export
 from ingest.chunking import chunk_page
 from ingest.pipeline import sha256_file
 from features.library import classify
-from features.library.convert import SUPPORTED, ConvertError, Converted, convert
+from features.library.convert import SUPPORTED, ConvertError, Converted, _read_pdf, convert
 
 MAX_ZIP_BYTES = 2_000_000_000
 
@@ -192,9 +192,31 @@ def save_transcript(conn, item_id: int, page: int, text: str, *, model: str | No
 def page_texts(conn, item_id: int) -> list[tuple[int, str]]:
     """What search sees for each page: the transcript when there is one, plus the file's own text."""
     own = {r["page"]: r["text"] for r in conn.execute("SELECT page, text FROM lib_pages WHERE item_id = ?", (item_id,))}
+    if not own:
+        own = _fill_pages(conn, item_id)
     for t in conn.execute("SELECT page, text FROM transcripts WHERE item_id = ? AND page IS NOT NULL", (item_id,)):
         own[t["page"]] = "\n\n".join(x for x in (t["text"], own.get(t["page"], "")) if x.strip())
     return sorted(own.items())
+
+
+def _fill_pages(conn, item_id: int) -> dict[int, str]:
+    """Items indexed from the command line have passages but no page text yet. Read the PDF again, or, when it
+    can't be read, put the text back together from its passages so nothing searchable is ever lost."""
+    it = conn.execute("SELECT path, page_count FROM items WHERE id = ?", (item_id,)).fetchone()
+    pages: dict[int, str] = {}
+    if it and it["path"].lower().endswith(".pdf"):
+        try:
+            c = _read_pdf(Path(it["path"]), "pdf", None, "pymupdf")
+            pages = {n: p.text for n, p in enumerate(c.pages, start=1)}
+        except Exception:
+            pages = {}
+    if not any(t.strip() for t in pages.values()):
+        pages = {n: "" for n in range(1, ((it and it["page_count"]) or 0) + 1)}
+        for r in conn.execute("SELECT page, text FROM chunks WHERE item_id = ? ORDER BY seq", (item_id,)):
+            pages[r["page"] or 1] = f"{pages.get(r['page'] or 1, '')}\n\n{r['text']}".strip()
+    conn.executemany("INSERT OR IGNORE INTO lib_pages(item_id, page, text) VALUES (?, ?, ?)",
+                     [(item_id, n, t) for n, t in pages.items()])
+    return pages
 
 
 def reindex(conn, cfg, item_id: int) -> int:
