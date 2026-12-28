@@ -109,7 +109,7 @@ async function editor(root, id, params, refreshList) {
       <div class="seg" role="group" aria-label="View">${["write", "split", "read"].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${m === mode}">${Hub.cap(m)}</button>`).join("")}</div></div>
     <div class="nt-meta"><select aria-label="Course"><option value="">No course</option>${Hub.courses().map((c) => `<option value="${c.id}" ${c.id === note.course_id ? "selected" : ""}>${esc(c.code)}</option>`).join("")}</select>
       <button class="chip" data-pin aria-pressed="${note.pinned}">★ Pin</button><button class="chip" data-history>History</button><a class="chip" href="#/notes?view=graph&focus=note:${id}">Graph</a><button class="chip" data-quiz hidden>Quiz me</button><span class="spacer"></span><span class="faint small nt-state" role="status"></span><button class="chip" data-trash>Delete</button></div>
-    <div class="nt-tools">${TOOLS.map(([l, t, k]) => `<button type="button" data-tool="${esc(k)}" title="${esc(t)}" aria-label="${esc(t)}">${l}</button>`).join("")}</div>
+    <div class="nt-tools">${TOOLS.map(([l, t, k]) => `<button type="button" data-tool="${esc(k)}" title="${esc(t)}" aria-label="${esc(t)}">${esc(l)}</button>`).join("")}</div>
     <div class="nt-panes"><div class="nt-write"><textarea aria-label="Note text" spellcheck="true" placeholder="Write in Markdown. Type [[ to link, / for more."></textarea><div class="nt-pop card" hidden></div></div><article class="nt-read"></article></div></div>`;
   const box = $(".nt-card-main", main), ta = $("textarea", box), read = $(".nt-read", box), status = $(".nt-state", box), titleIn = $(".nt-title", box);
   ta.value = note.body;
@@ -162,7 +162,7 @@ async function editor(root, id, params, refreshList) {
   const openMention = async (source) => { try { await save(); await post(`/api/notes/${id}/link-mention`, { source_id: source }); adopt(await api(`/api/notes/${id}`)); toast("Linked"); } catch (e) { fail(e); } };
 
   /* ---- typing helpers. insertText keeps the browser's own undo working. */
-  const insert = (text, from = ta.selectionStart, to = ta.selectionEnd) => { ta.focus(); ta.setSelectionRange(from, to); if (!document.execCommand("insertText", false, text)) { ta.setRangeText(text, from, to, "end"); ta.dispatchEvent(new Event("input")); } };
+  const insert = (text, from = ta.selectionStart, to = ta.selectionEnd) => { ta.focus(); ta.setSelectionRange(from, to); if (!text && from === to) return; if (!document.execCommand(text ? "insertText" : "delete", false, text)) { ta.setRangeText(text, from, to, "end"); ta.dispatchEvent(new Event("input")); } };
   const wrap = (mark, end = mark) => { const a = ta.selectionStart, b = ta.selectionEnd, s = ta.value.slice(a, b); insert(mark + s + end); ta.setSelectionRange(a + mark.length, b + mark.length); };
   const lineStart = (i) => ta.value.lastIndexOf("\n", i - 1) + 1;
   const prefix = (p) => { const a = lineStart(ta.selectionStart), b = ta.selectionEnd; insert(ta.value.slice(a, b).split("\n").map((l) => p + l).join("\n"), a, b); };
@@ -244,7 +244,7 @@ async function editor(root, id, params, refreshList) {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       const m = /^(\s*)(?:([-*+])|(\d+)([.)])|(>))(\s+)(\[[ xX]\]\s+)?(.*)$/.exec(ta.value.slice(ls, a));
-      if (m) { e.preventDefault(); if (!m[8] && a === ta.selectionEnd) return insert("", ls, a) || (ta.value.slice(ls, a) && ta.setRangeText("", ls, a, "end")); insert(`\n${m[1]}${m[2] || m[5] || +m[3] + 1 + m[4]}${m[6]}${m[7] ? "[ ] " : ""}`); }
+      if (m) { e.preventDefault(); if (!m[8] && a === ta.selectionEnd) return insert("", ls, a); insert(`\n${m[1]}${m[2] || m[5] || +m[3] + 1 + m[4]}${m[6]}${m[7] ? "[ ] " : ""}`); }
     }
     return undefined;
   });
