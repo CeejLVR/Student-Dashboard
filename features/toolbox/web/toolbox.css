@@ -59,3 +59,6 @@
   .tb-kmap button { width: 48px; }
 }
 @media (max-width: 760px) { .tb-eq .input { width: 62px; padding: 0 7px; } .tb-eq span { margin: 0 2px; } .tb-eq td { padding: 4px 1px; } }
+.tb-plot { width: 100%; height: auto; touch-action: pan-y; } .tb-plot path { fill: none; } .tb-plot .g { stroke: var(--line); stroke-width: 1; } .tb-plot .z { stroke: var(--ink-3); }
+.tb-plot .l { stroke-width: 2.4; } .tb-plot .cur { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 4; } .tb-plot text { font-size: 12px; fill: var(--ink-2); stroke: none; }
+@media (max-width: 760px) { .tb-plot text { font-size: 20px; } }

@@ -570,6 +570,41 @@ function evaluate(text, { deg = false, vars = {} } = {}) {
   return { name, value };
 }
 
+/* Points for y = f(x). Gaps (undefined or complex values, jumps at a pole) come back as separate segments. */
+function samplePlot(text, { x0, x1, log = false, deg = false, vars = {}, n = 600 }) {
+  if (!(x1 > x0) || (log && x0 <= 0)) throw new Error(log && x0 <= 0 ? "A log axis needs a start above 0" : "The end must be greater than the start");
+  const at = (x) => { try { const z = tidy(evaluate(text, { deg, vars: { ...vars, x: C(x) } }).value); return z.im ? NaN : z.re; } catch { return NaN; } };
+  const pos = (k) => (log ? x0 * (x1 / x0) ** (k / n) : x0 + (x1 - x0) * k / n);
+  const pts = Array.from({ length: n + 1 }, (_, k) => [pos(k), at(pos(k))]), good = pts.filter((p) => !Number.isNaN(p[1]));
+  if (!good.length) { evaluate(text, { deg, vars: { ...vars, x: C(pos(n / 2 + 0.37)) } }); throw new Error("No real values in that range"); }
+  const ys = good.map((p) => p[1]).sort((a, b) => a - b), q = (f) => ys[Math.round(f * (ys.length - 1))], mid = q(0.95) - q(0.05);
+  // Poles would flatten everything else, so the view ignores the outer 5% when it is far away.
+  const lo = q(0.05) - ys[0] > 3 * mid && mid > 0 ? q(0.05) - mid / 2 : ys[0], hi = ys.at(-1) - q(0.95) > 3 * mid && mid > 0 ? q(0.95) + mid / 2 : ys.at(-1);
+  const segments = [], roots = []; let seg = [];
+  const cut = () => { if (seg.length) segments.push(seg); seg = []; };
+  pts.forEach((p, k) => {
+    if (Number.isNaN(p[1])) return cut();
+    const prev = seg.at(-1);
+    if (prev && Math.sign(prev[1]) !== Math.sign(p[1])) {
+      let a = prev[0], b = p[0], fa = prev[1];
+      if (fa !== 0 && p[1] !== 0) for (let i = 0; i < 60; i++) { const m = (a + b) / 2, fm = at(m); if (Math.sign(fm) === Math.sign(fa)) { a = m; fa = fm; } else b = m; }
+      const r = p[1] === 0 ? p[0] : fa === 0 ? a : (a + b) / 2, size = Math.abs(at(b));
+      if (fa === 0 && prev[1] === 0) { /* already listed */ }
+      else if (size <= Math.max(Math.abs(prev[1]), Math.abs(p[1])) || p[1] === 0) roots.push(r);
+      else cut();                                         // the sign flips through a pole, not a zero
+    } else if (k === 0 && p[1] === 0) roots.push(p[0]);
+    seg.push(p);
+  });
+  cut();
+  return { segments, roots: roots.map((r) => (Math.abs(r) < (x1 - x0) * 1e-12 ? 0 : r)), lo, hi };
+}
+/* Round tick positions for an axis. */
+function ticks(a, b, count = 6) {
+  const raw = (b - a) / count, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find((k) => k * p >= raw * 0.999) * p, out = [];
+  for (let k = Math.ceil(a / step - 1e-9); k * step <= b + step * 1e-9; k++) out.push(Number((k * step).toPrecision(12)));
+  return out;
+}
+
 /* 12 significant digits hides binary noise such as 0.30000000000000004. */
 function fmtNum(x, digits = 12) {
   if (!Number.isFinite(x)) return String(x);
@@ -917,7 +952,7 @@ function projectCourse(items, categories = [], cutoffs = CUTOFFS, assume = null)
 
 const api = { parseBase, wordViews, alu, FLOATS, parseExact, encodeFloat, decodeFloat, floatFromText, exactDecimal,
   parseBool, truthTable, minimize, analyzeLogic, kmap, compareLogic, covers, termText,
-  C, evaluate, fmtNum, fmtEng, fmtComplex, parseEng, solveLinear, CONSTANTS,
+  C, evaluate, samplePlot, ticks, fmtNum, fmtEng, fmtComplex, parseEng, solveLinear, CONSTANTS,
   COLORS, TOL, TEMPCO, SERIES, bandsToValue, valueToBands, nearestStandard, smdCode, capCode,
   ohmsLaw, divider, dividerPairs, ledResistor, rc, rl, rlc, reactance, timer555, opamp,
   cacheLayout, cacheSim, amat, cpuTime, amdahl, UNITS, convert,

@@ -31,7 +31,7 @@ feature = Feature("snippets", title="Snippets", icon="file",
 ```
 
 - `ctx`: `conn` (sqlite3, Row), `cfg`, `query` (URL args), `body`, `now` (local time), `demo`, `data_dir`,
-  `files_dir()`, `setting(key, default)`, `set_setting(key, value)`.
+  `on_this_pc` (check it before anything that acts on the computer itself), `files_dir()`, `setting(key, default)`, `set_setting(key, value)`.
 - Return a dict or list for JSON, `None` for `{"ok": true}`, or `Response(...)` / `Response.download(...)`.
 - Success commits, an exception rolls back. `ValueError("message")` = 400 shown to the user, `NotFound` = 404.
 - `@feature.search fn(ctx, q, limit)` -> `[{title, url, snippet?, meta?, icon?, at?}]`, best first. Plain text,
