@@ -35,6 +35,6 @@ def seed(ctx, change_items, add_highlight) -> None:
     change_items(ctx)
     ctx.conn.execute("UPDATE lib_reading SET status = 'reading', page = 2, furthest = 2, last_read_at = datetime('now', 'localtime') "
                      "WHERE item_id = ?", (pipe,))
-    ctx.body = {"page": 2, "kind": "text", "color": "yellow", "rects": [[0.088, 0.118, 0.9, 0.137]], "comment": "Likely on the midterm",
+    ctx.body = {"page": 2, "kind": "text", "color": "yellow", "rects": [[0.205, 0.1062, 0.82, 0.1258]], "comment": "Likely on the midterm",
                 "quote": "Forwarding (bypassing) passes the ALU result directly to the next instruction."}
     add_highlight(ctx, pipe)

@@ -443,12 +443,12 @@ def stop_folder(ctx, id):
 @feature.search
 def search(ctx, q, limit):
     where, args = match_all(q, "h.quote", "h.comment")
-    out = [{"title": " ".join((h["comment"] or h["quote"] or "Marked area").split())[:100], "url": f"#/read/{h['item_id']}?page={h['page']}&hl={h['id']}",
+    out = [{"title": " ".join((h["comment"] or h["quote"] or "Marked area").split())[:100], "url": f"#/library/{h['item_id']}?page={h['page']}&hl={h['id']}",
             "snippet": " ".join(h["quote"].split())[:200], "meta": f"Highlight · {h['title']}, p. {h['page']}", "icon": "pen", "at": h["created_at"]}
            for h in _highlights(ctx.conn, where, args)[:limit]]
     where, args = match_all(q, "f.title", "i.path", "f.author", "f.site", "f.note",
                             "(SELECT group_concat(t.name) FROM lib_item_tags x JOIN lib_tags t ON t.id = x.tag_id WHERE x.item_id = i.id)")
-    out += [{"title": i["title"], "url": f"#/read/{i['id']}", "meta": f"{i['course']} · {i['page_count'] or 0} pages", "icon": "file",
+    out += [{"title": i["title"], "url": f"#/library/{i['id']}", "meta": f"{i['course']} · {i['page_count'] or 0} pages", "icon": "file",
              "at": i["added_at"]} for i in _all_items(ctx.conn, f"WHERE {where}", args)[:limit]]
     return out[:limit]
 

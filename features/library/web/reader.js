@@ -3,7 +3,7 @@ const { $, esc, api, post, del, toast, icon, courseChip } = Hub;
 const COLORS = ["yellow", "green", "blue", "pink", "purple"];
 let color = "yellow";
 
-async function renderReader(el, { params, path }) {
+export async function renderReader(el, { params, path }) {
   const id = +path[0], d = await api(`/api/library/items/${id}`), base = `/api/library/items/${id}`;
   let zoom = +(localStorage.getItem("studyhub.zoom") || 1), current = Math.max(1, +(params.get("page") || d.page || 1)), area = false, tab = d.marks.length || !d.toc.length ? "marks" : "toc", timer, sent = 0;
   document.documentElement.classList.add("lib-reading");
@@ -142,4 +142,3 @@ async function renderReader(el, { params, path }) {
   requestAnimationFrame(() => { go(current); $("[data-page]", el).value = current; pages.addEventListener("scroll", onScroll, { passive: true }); seen(); const h = d.marks.find((x) => x.id === +params.get("hl")); if (h) setTimeout(() => pages.querySelectorAll(`[data-h="${h.id}"]`).forEach((x) => x.classList.add("flash-hl")), 500); });
   return () => { io.disconnect(); clearTimeout(timer); clearTimeout(selTimer); document.removeEventListener("keydown", key); document.removeEventListener("selectionchange", onSel); document.documentElement.classList.remove("lib-reading"); };
 }
-Hub.feature("reader", { pages: [{ id: "read", title: "Reader", icon: "library", group: "knowledge", hidden: true, render: renderReader }] });

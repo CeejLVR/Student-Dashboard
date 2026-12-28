@@ -418,7 +418,12 @@ def _pptx_pdf(path: Path, out: Path) -> None:
 def _supernote(path: Path, out: Path) -> Converted:
     """Page images plus whatever text the device already recognised. No cloud and no AI here."""
     import pymupdf
-    import supernotelib as sn
+
+    try:
+        import supernotelib as sn
+    except ImportError as e:
+        raise ConvertError("needs the Supernote add-on. In the Study Hub folder run: "
+                           "pip install -r requirements-optional.txt") from e
     from supernotelib.converter import ImageConverter
     from supernotelib.decoder import TextDecoder
 

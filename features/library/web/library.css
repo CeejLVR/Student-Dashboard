@@ -41,3 +41,5 @@
   .rd.side .rd-main { grid-template-columns: 1fr; } .rd.side .rd-pages { display: none; }
   .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .lib-thumb { height: 110px; } .lib-addfolder { flex-wrap: wrap; }
 }
+@media (hover: hover) { .lib-pick, .lib-more { opacity: 0; transition: opacity .12s; } .lib-card:hover .lib-pick, .lib-card:hover .lib-more, .lib-card.on .lib-pick, .lib-pick:focus-within, .lib-more:focus-visible { opacity: 1; } }
+@media (max-width: 899px) { .rd-title { flex: 1 0 calc(100% - 60px); } .rd-title .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }

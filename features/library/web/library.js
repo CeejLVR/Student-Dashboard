@@ -1,4 +1,6 @@
 // Library: file grid, reading list, highlights, sources. The reader itself is in reader.js.
+import { renderReader } from "./reader.js";
+
 const { $, esc, api, post, del, toast, icon, dialog, dialogHead, field, courseChip, plural } = Hub;
 const KIND = { pdf: "PDF", slides: "Slides", doc: "Word", note: "Supernote", web: "Web page", text: "Text", code: "Code", image: "Image", book: "Book" };
 const STATUS = { none: "Not on list", to_read: "To read", reading: "Reading", done: "Finished" };
@@ -61,7 +63,7 @@ const saveUrl = async (url, extra = {}) => {
   if (!m) throw new Error("Paste a full web address");
   const r = await post("/api/library/clip", { url: m[0], ...extra });
   if (r.error) throw new Error(r.error);
-  return { message: r.duplicate ? "Already in your library" : `Page saved to ${r.course}`, url: `#/read/${r.item_id}` };
+  return { message: r.duplicate ? "Already in your library" : `Page saved to ${r.course}`, url: `#/library/${r.item_id}` };
 };
 function urlDialog(after) {
   dialog(`<form class="sheet-body" id="lib-url">${dialogHead("Save a web page", "The article text is kept, so it's searchable and still there if the page disappears.")}
@@ -82,9 +84,9 @@ const change = (ids, body) => post("/api/library/items", { ids, ...body });
 function card(i) {
   const need = i.sort_state === "guess" || i.sort_state === "unsorted";
   return `<article class="card lib-card ${ui.picked.has(i.id) ? "on" : ""}" data-id="${i.id}">
-    <a class="lib-thumb" href="#/read/${i.id}${i.page > 1 ? `?page=${i.page}` : ""}"><img loading="lazy" src="${img(i, 360)}" alt="" onerror="this.remove()"><span class="lib-kind">${esc(KIND[i.type] || i.type)}</span></a>
+    <a class="lib-thumb" href="#/library/${i.id}${i.page > 1 ? `?page=${i.page}` : ""}"><img loading="lazy" src="${img(i, 360)}" alt="" onerror="this.remove()"><span class="lib-kind">${esc(KIND[i.type] || i.type)}</span></a>
     <label class="lib-pick"><input type="checkbox" data-pick="${i.id}" ${ui.picked.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.title)}"></label>
-    <div class="lib-info"><a class="lib-title" href="#/read/${i.id}" title="${esc(i.name)}">${esc(i.title)}</a>
+    <div class="lib-info"><a class="lib-title" href="#/library/${i.id}" title="${esc(i.name)}">${esc(i.title)}</a>
       <div class="row wrap lib-meta">${courseChip(i.code || i.course, i.course)}<span class="faint small">${plural(i.page_count || 0, "page")}${i.highlights ? ` · ${plural(i.highlights, "highlight")}` : ""}</span></div>
       ${i.tags.length ? `<div class="faint small">${i.tags.map((t) => `#${esc(t)}`).join(" ")}</div>` : ""}
       ${i.missing ? `<div class="chip bad">Original moved or deleted</div>` : ""}
@@ -197,7 +199,7 @@ async function drawMarks(body) {
   const show = (q) => {
     const w = q.toLowerCase().split(/\s+/).filter(Boolean);
     const list = highlights.filter((h) => w.every((x) => `${h.quote} ${h.comment} ${h.title} ${h.course}`.toLowerCase().includes(x)));
-    $("[data-list]", body).innerHTML = list.map((h) => `<a class="card lib-mark hl-${h.color}" href="#/read/${h.item_id}?page=${h.page}&hl=${h.id}">
+    $("[data-list]", body).innerHTML = list.map((h) => `<a class="card lib-mark hl-${h.color}" href="#/library/${h.item_id}?page=${h.page}&hl=${h.id}">
       ${h.quote ? `<q>${esc(h.quote)}</q>` : `<span class="faint">${h.kind === "area" ? "Marked area" : "Page note"}</span>`}${h.comment ? `<p>${esc(h.comment)}</p>` : ""}
       <div class="row wrap small">${courseChip(h.code || h.course, h.course)}<span class="faint">${esc(h.title)}, p. ${h.page}</span></div></a>`).join("") || `<div class="card empty"><b>${highlights.length ? "Nothing matches" : "No highlights yet"}</b><div class="small">Open a file and select some text.</div></div>`;
   };
@@ -206,7 +208,7 @@ async function drawMarks(body) {
   show("");
 }
 
-const bookmarklet = () => `javascript:(()=>{const u=${JSON.stringify(location.origin)},w=open(u+"/#/clip?url="+encodeURIComponent(location.href),"studyhub","width=520,height=640");if(!w){alert("Allow pop-ups for this site to save pages");return}const h=e=>{if(e.origin===u&&e.data==="studyhub-ready"){removeEventListener("message",h);w.postMessage({studyhub:1,url:location.href,title:document.title,html:document.documentElement.outerHTML},u)}};addEventListener("message",h)})()`;
+const bookmarklet = () => `javascript:(()=>{const u=${JSON.stringify(location.origin)},w=open(u+"/#/library/clip?url="+encodeURIComponent(location.href),"studyhub","width=520,height=640");if(!w){alert("Allow pop-ups for this site to save pages");return}const h=e=>{if(e.origin===u&&e.data==="studyhub-ready"){removeEventListener("message",h);w.postMessage({studyhub:1,url:location.href,title:document.title,html:document.documentElement.outerHTML},u)}};addEventListener("message",h)})()`;
 async function drawSources(body, reload) {
   const { folders, errors, busy } = await api("/api/library/folders");
   body.innerHTML = `<section class="card card-pad"><h2>Watched folders</h2><p class="muted small">New and changed files are added by themselves. Sub-folders named after a course sort their files into it. Nothing in the folder is ever changed. For your Supernote, choose the folder it syncs to.</p>
@@ -252,13 +254,12 @@ async function renderClip(el, { params }) {
 Hub.feature("library", {
   icons: { pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>', book: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h11"/>' },
   pages: [
-    { id: "library", title: "Library", icon: "library", group: "knowledge", badge: async () => (await api("/api/library/badge")).unsorted, render: renderLibrary },
-    { id: "clip", title: "Save page", icon: "open", group: "knowledge", hidden: true, render: renderClip },
+    { id: "library", title: "Library", icon: "library", group: "knowledge", badge: async () => (await api("/api/library/badge")).unsorted, render: (el, r) => (r.path[0] === "clip" ? renderClip : /^\d+$/.test(r.path[0] || "") ? renderReader : renderLibrary)(el, r) },
   ],
   widgets: [{ id: "library.reading", title: "Continue reading", icon: "book", size: "m", default: true, link: "#/library?tab=reading", async render(el) {
     const { items } = await api("/api/library/items");
     const list = items.filter((i) => i.status === "reading" || i.status === "to_read").sort((a, b) => (b.last_read_at || "").localeCompare(a.last_read_at || "") || b.priority - a.priority).slice(0, 4);
-    el.innerHTML = list.length ? `<div class="lib-cont">${list.map((i) => `<a href="#/read/${i.id}${i.page > 1 ? `?page=${i.page}` : ""}"><img src="${img(i, 160)}" alt="" onerror="this.remove()"><span><b>${esc(i.title)}</b><span class="faint small">${i.page ? `Page ${i.page} of ${i.page_count}` : "Not started"}${i.due ? ` · by ${esc(i.due)}` : ""}</span><span class="bar"><i style="width:${i.progress}%"></i></span></span></a>`).join("")}</div>`
+    el.innerHTML = list.length ? `<div class="lib-cont">${list.map((i) => `<a href="#/library/${i.id}${i.page > 1 ? `?page=${i.page}` : ""}"><img src="${img(i, 160)}" alt="" onerror="this.remove()"><span><b>${esc(i.title)}</b><span class="faint small">${i.page ? `Page ${i.page} of ${i.page_count}` : "Not started"}${i.due ? ` · by ${esc(i.due)}` : ""}</span><span class="bar"><i style="width:${i.progress}%"></i></span></span></a>`).join("")}</div>`
       : `<div class="empty small">Add something to your reading list from the library.</div>`;
   } }],
   actions: [
