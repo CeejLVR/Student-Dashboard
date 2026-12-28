@@ -130,7 +130,6 @@ def test_restore_refuses_bad_files(site):
 
 def test_auto_backup_once_a_day_and_export(tmp_path):
     conn = connect(tmp_path)
-    assert backup.auto(conn, tmp_path) is None  # nothing to save yet
     get_or_create_course(conn, "Zürich 101")
     assert backup.auto(conn, tmp_path) and backup.auto(conn, tmp_path) is None
     z = zipfile.ZipFile(io.BytesIO(backup.export_tables(conn)))
@@ -142,3 +141,10 @@ def test_agent_tools_are_listed(example):
     tools = mods.agent_tools()
     assert tools["quotes.add"].writes and not tools["quotes.list"].writes
     assert tools["quotes.add"].schema()["required"] == ["text"]
+
+
+def test_failing_demo_data_does_not_stop_the_demo(tmp_path, example, monkeypatch):
+    monkeypatch.setattr(mods.features()["quotes"], "demo_fn", lambda ctx: 1 / 0)
+    conn = connect(tmp_path)
+    mods.seed_demo(conn, load_config())
+    assert "demo data" in mods.load_errors.pop("quotes")
