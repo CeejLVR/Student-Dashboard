@@ -9,6 +9,8 @@ kbd { font: 600 11px/1 var(--font); color: var(--ink-3); border: 1px solid var(-
 .sidebar { overflow: hidden; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .nav a { padding: 7px 10px; flex: none; }
+.nav > a:last-child { position: sticky; bottom: 0; background: var(--surface); }
+.nav > a.active:last-child { background: var(--accent-soft); }
 .nav a > span:not(.count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-group { display: flex; flex-direction: column; gap: 1px; }
 .nav-head { display: flex; align-items: center; justify-content: space-between; border: 0; background: none; cursor: pointer; padding: 12px 10px 4px; font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }

@@ -44,7 +44,8 @@ const PAGES = {};
 const DEFAULTS = {
   theme: "system", accent: "", density: "comfortable", text: "m", radius: "round", nav: "full", side: "left",
   width: "normal", motion: "on", name: "Christian", startPage: "today",
-  tabs: ["today", "search", "tracker", "chat", "study", "library"], hidden: [],
+  tabs: ["today", "search", "tasks", "calendar", "tracker", "projects", "habits", "goals", "review", "study",
+    "notes", "inbox", "library", "agents", "chat"], hidden: [], // pages not named here follow in the order they load
   bar: ["today", "tracker", "study", "search"], // phone bottom bar; everything else is under More
   closed: [],     // sidebar groups folded shut
   widgets: null,  // Today layout [{ id, size }]; null = the default layout
