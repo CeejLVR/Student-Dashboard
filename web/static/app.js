@@ -157,10 +157,14 @@ async function api(path, opts) {
   return data;
 }
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-function toast(msg) {
+function toast(msg, url) {
+  document.querySelectorAll(".toast").forEach((t) => t.remove());
   const t = document.createElement("div");
-  t.className = "toast"; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+  t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
+  if (url) { const a = document.createElement("a"); a.href = url; a.textContent = "Open"; t.append(" ", a); }
+  // An open dialog covers the rest of the page, so the message has to go inside it.
+  ([...document.querySelectorAll("dialog[open]")].pop() || document.body).appendChild(t);
+  setTimeout(() => t.remove(), url ? 4000 : 2200);
 }
 
 /* ---------- Dates */
