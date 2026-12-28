@@ -327,8 +327,30 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
+def already_running(url: str) -> bool:
+    from urllib.request import urlopen
+
+    try:
+        with urlopen(url + "/api/hub/info", timeout=3) as r:
+            return "features" in json.loads(r.read())
+    except (OSError, ValueError):
+        return False
+
+
 def serve(cfg: dict, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
+    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}"
     app = App(cfg)
+    try:
+        httpd = Server((host, port), make_handler(app))
+    except OSError:
+        if not already_running(url):
+            raise SystemExit(f"Port {port} is in use by another program. Try: python cli.py serve --port {port + 1}")
+        print(f"Study Hub is already running at {url}")
+        if open_browser:
+            import webbrowser
+
+            webbrowser.open(url)
+        return
     if not cfg.get("demo"):
         from features.hub import backup
 
@@ -337,8 +359,6 @@ def serve(cfg: dict, host: str = "127.0.0.1", port: int = 8765, open_browser: bo
         except Exception as e:  # a full disk must not stop the app from opening
             print(f"Today's automatic backup failed: {e}")
         app.done()
-    httpd = Server((host, port), make_handler(app))
-    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{port}"
     print(f"Study Hub dashboard at {url}  (database: {Path(cfg['paths']['data_dir']) / 'studyhub.db'})")
     print("Press Ctrl+C to stop.")
     if open_browser:
