@@ -307,7 +307,8 @@ def _masked(note, ord_: int, show: bool) -> str:
 def export_apkg(conn, cfg: dict, course_id: int | None = None) -> tuple[bytes, str]:
     """A deck for Anki with stable ids, so exporting again updates cards instead of doubling them.
 
-    Schedules do not travel: Anki starts the cards as new.
+    Cards you have learned take their due date and memory state with them (Anki asks whether to
+    import learning progress).
     """
     import genanki
 
@@ -316,13 +317,14 @@ def export_apkg(conn, cfg: dict, course_id: int | None = None) -> tuple[bytes, s
                         f"co.id = n.course_id LEFT JOIN topics t ON t.id = n.topic_id {where} ORDER BY n.id", args).fetchall()
     if not rows:
         raise ValueError("there are no cards to export yet")
-    decks, media = {}, set()
+    decks, media, guids = {}, set(), {}
     for n in rows:
         name = "Study Hub::" + (n["course"] or n["deck"] or "Other")
         if name not in decks:
             # Deck ids must be stable between exports, so they come from the name.
             decks[name] = genanki.Deck(int.from_bytes(hashlib.sha256(name.encode()).digest()[:4], "big") + 1, name)
         guid = n["guid"] or f"studyhub-{n['id']}-{re.sub(r'[^0-9]', '', n['created_at'])}"
+        guids[n["id"]] = (guid, n["kind"])
         tags = [t for t in n["tags"].split()] + ([re.sub(r"\s+", "_", n["topic"])] if n["topic"] else [])
         front, back = _field_html(n["front"], media), _field_html(n["back"], media)
         if n["kind"] == "image":
@@ -339,4 +341,43 @@ def export_apkg(conn, cfg: dict, course_id: int | None = None) -> tuple[bytes, s
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "deck.apkg"
         genanki.Package(list(decks.values()), media_files=files).write_to_file(str(out))
-        return out.read_bytes(), "study-hub-cards.apkg"
+        return _with_progress(out, _anki_schedule(conn, guids), Path(tmp)), "study-hub-cards.apkg"
+
+
+def _anki_schedule(conn, guids: dict[int, tuple[str, str]]) -> dict[tuple[str, int], dict]:
+    """{(Anki note guid, card number): state} for every card in long-term review."""
+    out = {}
+    for k in conn.execute("SELECT note_id, ord, state, due_at, reps, lapses, suspended, fsrs_state FROM cards WHERE state = 'review'"):
+        if k["note_id"] in guids:
+            guid, kind = guids[k["note_id"]]
+            key = (f"{guid}-{k['ord']}", 0) if kind == "image" else (guid, k["ord"] - (kind == "cloze"))
+            out[key] = {**dict(k), **json.loads(k["fsrs_state"])}
+    return out
+
+
+def _with_progress(apkg: Path, schedule: dict, tmp: Path) -> bytes:
+    """Write schedules into the deck genanki made (it can only create new cards)."""
+    if not schedule:
+        return apkg.read_bytes()
+    db_path, out = tmp / "collection.anki2", tmp / "with-progress.apkg"
+    with zipfile.ZipFile(apkg) as z:
+        z.extract("collection.anki2", tmp)
+        db = sqlite3.connect(db_path)
+        try:
+            crt = datetime.fromtimestamp(db.execute("SELECT crt FROM col").fetchone()[0], timezone.utc)
+            for cid, guid, n in db.execute("SELECT c.id, n.guid, c.ord FROM cards c JOIN notes n ON n.id = c.nid").fetchall():
+                s = schedule.get((guid, n))
+                if not s:
+                    continue
+                due = datetime.fromisoformat(s["due_utc"])
+                ivl = max(1, round((due - datetime.fromisoformat(s["last_review"])).total_seconds() / 86400))
+                db.execute("UPDATE cards SET type = 2, queue = ?, due = ?, ivl = ?, factor = 2500, reps = ?, lapses = ?, data = ? "
+                           "WHERE id = ?", (-1 if s["suspended"] else 2, (due - crt).days, ivl, s["reps"], s["lapses"],
+                                            json.dumps({"s": round(s["stability"], 4), "d": round(s["difficulty"], 3)}), cid))
+            db.commit()
+        finally:
+            db.close()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+            for name in z.namelist():
+                new.writestr(name, db_path.read_bytes() if name == "collection.anki2" else z.read(name))
+    return out.read_bytes()

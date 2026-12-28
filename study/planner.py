@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, timedelta
+from statistics import median
 
 from study import cards as cards_mod
 from study import exams as exams_mod
@@ -68,6 +69,15 @@ def with_clashes(conn, rows: list[dict], now: datetime) -> list[dict]:
 
 # ---------------------------------------------------------------- what needs doing
 
+def usual_minutes(conn) -> dict:
+    """{(course_id, kind): minutes} from time logged on finished work, once there are two examples to go on."""
+    seen: dict = {}
+    for r in conn.execute("SELECT a.course_id, a.kind, SUM(f.minutes) AS m FROM assignments a JOIN study_focus f ON f.assignment_id = a.id "
+                          "WHERE a.status IN ('submitted', 'graded') AND f.minutes IS NOT NULL GROUP BY a.id HAVING m >= 10"):
+        seen.setdefault((r["course_id"], r["kind"]), []).append(r["m"])
+    return {k: round(median(v) / 5) * 5 for k, v in seen.items() if len(v) >= 2}
+
+
 def assignment_work(conn, now: datetime) -> list[dict]:
     """Open assignments with the minutes still needed."""
     rows = conn.execute("""SELECT a.*, co.name AS course, co.code, x.minutes AS est,
@@ -78,15 +88,16 @@ def assignment_work(conn, now: datetime) -> list[dict]:
         FROM assignments a JOIN courses co ON co.id = a.course_id
         LEFT JOIN study_estimates x ON x.kind = 'assignment' AND x.item_id = a.id
         WHERE a.due_at IS NOT NULL AND COALESCE(a.status, 'todo') IN ('todo', 'in_progress') ORDER BY a.due_at""")
-    out = []
+    out, usual = [], usual_minutes(conn)
     for a in rows:
-        total = a["est"] or DEFAULT_MINUTES.get(a["kind"], 120)
+        learned = usual.get((a["course_id"], a["kind"]))
+        total = a["est"] or learned or DEFAULT_MINUTES.get(a["kind"], 120)
         # Trust whichever says more is done: the progress slider or the time logged. Open work keeps a little.
         left = max(20, min(total * (1 - (a["progress"] or 0)), total - a["spent"]))
         out.append({"kind": "assignment", "assignment_id": a["id"], "course_id": a["course_id"], "course": a["course"],
                     "code": code_of(a), "title": a["title"], "weight": a["weight"] or 0, "due": deadline(a["due_at"]),
                     "due_at": a["due_at"], "from": now, "left": math.ceil(left / 5) * 5, "estimate": total,
-                    "own_estimate": bool(a["est"]), "spent": round(a["spent"])})
+                    "own_estimate": bool(a["est"]), "learned": bool(learned and not a["est"]), "spent": round(a["spent"])})
     return out
 
 
@@ -124,7 +135,7 @@ def _free(conn, day: datetime, p: dict, now: datetime, keep: list, taken: list) 
     """Free [start, end] pieces of a day's study windows, minus kept blocks, commitments and timed exams."""
     gap = timedelta(minutes=p["gap_min"])
     pieces = [[day + timedelta(minutes=a), day + timedelta(minutes=b)] for a, b in parse_windows(p["windows"][str(day.weekday())])]
-    soon = now + timedelta(minutes=(5 - now.minute % 5) % 5)
+    soon = now.replace(second=0, microsecond=0) + timedelta(minutes=5 - now.minute % 5)  # next five-minute mark
     busy = [(parse_dt(s["planned_start"]) - gap, parse_dt(s["planned_end"]) + gap) for s in keep]
     busy += [(x["start"] - gap, x["end"] + gap) for x in taken]
     for e in conn.execute("SELECT exam_at, duration_min FROM exams WHERE exam_at LIKE ?", (day.date().isoformat() + "T%",)):
