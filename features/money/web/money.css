@@ -1,0 +1,7 @@
+.mn-list { list-style: none; margin: 0; } .mn-list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 4px 0; } .mn-list li:first-child { border-top: 0; }
+.mn-list li > button:first-child { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.mn-list span { min-width: 0; overflow-wrap: anywhere; } .mn-list button small { display: block; font-weight: 400; font-size: 12.5px; } .mn-list b { text-align: right; } .mn-list em { font-style: normal; }
+.mn-list li > span { flex: 1; } .mn-in { color: var(--good); } .mn-off { opacity: .55; }
+.mn-cat { display: grid; gap: 5px; } .card-pad.stack { gap: 12px; }
+.mn-trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; align-items: end; margin-top: 12px; text-align: center; font-size: 12px; color: var(--ink-2); }
+.mn-trend i { display: block; background: var(--accent); border-radius: 4px 4px 0 0; margin: 3px 0; min-height: 1px; }
