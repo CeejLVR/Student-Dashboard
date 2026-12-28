@@ -299,3 +299,14 @@ def test_plan_avoids_classes_and_flags_later_clashes(db):
     assert planner.with_clashes(conn, planner.sessions(conn, NOW, NOW + timedelta(days=14)), NOW)[0]["clash"] == "Dentist"
     planner.replan(conn, NOW)
     assert planner.sessions(conn, NOW, NOW + timedelta(days=14))[0]["planned_start"] >= first["planned_end"]
+
+
+def test_estimates_learn_from_finished_work(db):
+    conn, _ = db
+    conn.execute("INSERT INTO assignments(id, course_id, title, due_at, kind, status) VALUES (1, 1, 'a', '2027-01-01', 'homework', 'graded'), "
+                 "(2, 1, 'b', '2027-01-08', 'homework', 'submitted'), (3, 1, 'c', '2027-02-05', 'homework', 'todo'), (4, 2, 'd', '2027-02-05', 'homework', 'todo')")
+    focus.log(conn, {"assignment_id": 1, "minutes": 70})
+    assert planner.assignment_work(conn, NOW)[0]["estimate"] == 180
+    focus.log(conn, {"assignment_id": 2, "minutes": 90})
+    work = {w["assignment_id"]: w for w in planner.assignment_work(conn, NOW)}
+    assert work[3]["estimate"] == 80 and work[3]["learned"] and work[4]["estimate"] == 180
