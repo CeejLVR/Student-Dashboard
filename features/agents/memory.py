@@ -132,6 +132,7 @@ def forget(conn, memory_id: int, commit: bool = True) -> dict:
         if any(r["table"] == "agent_memory" and r["id"] in ids for r in json.loads(c["result"])):
             conn.execute("UPDATE agent_changes SET summary = 'Remembered something you later deleted', payload = '{}', "
                          "result = NULL WHERE id = ?", (c["id"],))
+            conn.execute("UPDATE agent_activity SET detail = '' WHERE change_id = ?", (c["id"],))
     if commit:
         conn.commit()
     return {"deleted": ids}
