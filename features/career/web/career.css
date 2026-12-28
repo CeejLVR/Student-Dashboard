@@ -1,0 +1,9 @@
+.cr-board { display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; overflow-x: auto; }
+.cr-col { background: var(--surface-2); border-radius: 12px; padding: 12px; min-height: 140px; } .cr-col h2 { margin-bottom: 10px; }
+.cr-card { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 11px; margin-bottom: 8px; min-width: 0; }
+.cr-open { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; } .cr-open span { display: block; font-size: 13px; color: var(--ink-2); }
+.cr-card .chip { white-space: normal; height: auto; padding: 4px 9px; border-radius: 8px; justify-self: start; }
+.cr-card select { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; max-width: 110px; }
+.cr-closed { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 10px; }
+.cr-line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; color: var(--ink); }
+@media (max-width: 760px) { .cr-board { grid-template-columns: 1fr; } .cr-col { min-height: 0; } .cr-card select { height: 40px; } }
