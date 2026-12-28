@@ -35,7 +35,7 @@ async function render(el) {
       if (to === "append" && !noteId(c)) { $('[data-o="note"]', c).focus(); throw new Error("Pick the note to add this to"); }
       if (text !== data.items.find((x) => x.id === +id).text) await post(`/api/inbox/${id}`, { text });
       const r = await post(`/api/inbox/${id}/sort`, { to, course_id: +o("course_id") || null, due: o("date") ? o("date") + (o("time") ? `T${o("time")}` : "") : null, note_id: noteId(c) });
-      toast(r.result.label ? `Saved to ${r.result.label}` : "Done"); again();
+      toast(r.result.label ? `Saved: ${r.result.label}` : "Done"); again();
     } catch (e) { toast(e.message); }
     return undefined;
   };
