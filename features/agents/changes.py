@@ -98,6 +98,9 @@ def _do(conn, cfg, agent_id, action: str, data: dict):
         tool = mods.agent_tools().get(action[5:])
         if not tool:
             raise ValueError("the feature this belongs to isn't installed any more")
+        # An action can take a while (saving a web page downloads it). With a transaction open, either everything
+        # else is locked out until it ends, or this fails because something else was saved in the meantime.
+        conn.commit()
         return tool.handler(mods.Ctx(conn, cfg, feature=tool.name.split(".")[0]), **data)
     raise ValueError(f"unknown action {action}")
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import html
+import http.client
 import ipaddress
 import re
 import socket
@@ -27,15 +28,60 @@ def clean_url(url: str) -> str:
     return urlunparse((u.scheme, u.netloc.lower(), u.path or "/", u.params, query, ""))
 
 
-def _check_public(url: str) -> None:
-    """Refuse addresses on this PC or the home network, so a link can't be used to poke at them."""
-    host = urlparse(url).hostname or ""
+def _public_addresses(host: str, port: int | None = None) -> list[str]:
+    """The host's addresses. Refuses any on this PC or the home network, so a link can't be used to poke at them."""
     try:
-        found = {a[4][0] for a in socket.getaddrinfo(host, None)}
+        found = list(dict.fromkeys(a[4][0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
     except OSError:
         raise ValueError(f"Couldn't find {host}. Check the address or your connection")
-    if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
-        raise ValueError("That address is on a private network. Use the bookmarklet from the page itself")
+    for a in found:
+        ip = ipaddress.ip_address(a.split("%")[0])
+        if not (getattr(ip, "ipv4_mapped", None) or ip).is_global:
+            raise ValueError("That address is on a private network. Use the bookmarklet from the page itself")
+    return found
+
+
+def _check_public(url: str) -> None:
+    _public_addresses(urlparse(url).hostname or "")
+
+
+def _connect(address, timeout=None, source_address=None):
+    """Connect to the very address that was checked. Looking the name up twice would let a site answer with a
+    public address for the check and a private one for the connection."""
+    host, port = address
+    error = None
+    for ip in _public_addresses(host, port):
+        try:
+            return socket.create_connection((ip, port), timeout, source_address)
+        except OSError as e:
+            error = e
+    raise error or OSError("no address")
+
+
+class _Http(http.client.HTTPConnection):
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self._create_connection = _connect
+
+
+class _Https(http.client.HTTPSConnection):
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self._create_connection = _connect
+
+
+def _proxied(req) -> bool:  # the proxy looks the name up itself, and may well be on the home network
+    return req.has_proxy() or bool(getattr(req, "_tunnel_host", None))
+
+
+class _HttpHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return super().http_open(req) if _proxied(req) else self.do_open(_Http, req)
+
+
+class _HttpsHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return super().https_open(req) if _proxied(req) else self.do_open(_Https, req, context=self._context)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -51,7 +97,7 @@ def fetch(url: str, limit: int = MAX_PAGE, timeout: int = 20) -> tuple[bytes, st
     _check_public(url)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,application/pdf,image/*,*/*;q=0.5"})
     try:
-        with urllib.request.build_opener(_Redirects).open(req, timeout=timeout) as r:
+        with urllib.request.build_opener(_Redirects, _HttpHandler, _HttpsHandler).open(req, timeout=timeout) as r:
             body = r.read(limit + 1)
             if len(body) > limit:
                 raise ValueError("That page is too large to save")
