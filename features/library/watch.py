@@ -9,8 +9,8 @@ from pathlib import Path
 
 from common.config import ROOT
 from ingest.pipeline import sha256_file
-from library import classify, importer
-from library.convert import WATCHED, ConvertError
+from features.library import classify, importer
+from features.library.convert import WATCHED, ConvertError
 
 SKIP_DIRS = {"node_modules", "__pycache__", "venv", "$recycle.bin", "system volume information"}
 

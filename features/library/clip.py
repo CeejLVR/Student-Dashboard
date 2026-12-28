@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
-from library import importer
+from features.library import importer
 
 MAX_PAGE = 60_000_000
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) StudyHub/1.0"

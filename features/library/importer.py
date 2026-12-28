@@ -14,8 +14,8 @@ from common.db import get_or_create_course
 from ingest import export
 from ingest.chunking import chunk_page
 from ingest.pipeline import sha256_file
-from library import classify
-from library.convert import SUPPORTED, ConvertError, Converted, convert
+from features.library import classify
+from features.library.convert import SUPPORTED, ConvertError, Converted, convert
 
 MAX_ZIP_BYTES = 2_000_000_000
 

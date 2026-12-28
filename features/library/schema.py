@@ -5,8 +5,6 @@ search, chat and study pages see every imported file with no change.
 """
 from __future__ import annotations
 
-import sqlite3
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS lib_files (          -- extra facts about an item
     item_id     INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
@@ -112,13 +110,3 @@ CREATE TRIGGER IF NOT EXISTS lib_hl_au AFTER UPDATE OF quote, comment ON lib_hig
     INSERT INTO lib_highlights_fts(rowid, quote, comment) VALUES (new.id, new.quote, new.comment);
 END;
 """
-
-
-def ensure(conn: sqlite3.Connection) -> None:
-    """Create the library tables if needed. Safe to call on every connect."""
-    conn.executescript(SCHEMA)
-    try:
-        conn.executescript(FTS)
-    except sqlite3.OperationalError:
-        pass  # SQLite without FTS5: highlight search falls back to LIKE
-    conn.commit()
