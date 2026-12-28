@@ -241,6 +241,9 @@ def test_anki_round_trip(db, tmp_path):
     add(conn, cfg, f"**bold** a < b $x^2$ ![](media:{name})", "line1\nline2")
     cards.save_note(conn, cfg, {"kind": "cloze", "front": "The {{c1::PC}} and {{c2::IR}}", "course_id": 1})
     cards.save_note(conn, cfg, {"kind": "reversed", "front": "a", "back": "b", "course_id": 1})
+    learned = conn.execute("SELECT id FROM cards WHERE front LIKE 'The [%'").fetchone()[0]
+    cards.review(conn, learned, 4, now=NOW)
+    due = cards.get_card(conn, learned)["due_at"]
     body, _ = anki.export_apkg(conn, cfg)
     f = tmp_path / "d.apkg"
     f.write_bytes(body)
@@ -249,6 +252,10 @@ def test_anki_round_trip(db, tmp_path):
     assert (r["added"], r["cards"], r["pictures"]) == (3, 5, 1)
     fronts = [x["note_front"] for x in conn.execute(cards.SELECT + " ORDER BY k.id")]
     assert fronts[0] == f"**bold** a < b $x^2$ ![](media:{name})" and "The {{c1::PC}} and {{c2::IR}}" in fronts
+    back = cards.browse(conn, {"q": "PC"})["cards"]
+    assert r["with_progress"] == 1
+    kept = next(c for c in back if c["state"] == "review")
+    assert kept["ord"] == 1 and kept["due_at"][:10] in (due[:10], iso(datetime.fromisoformat(due) - timedelta(days=1))[:10])
     assert anki.import_apkg(conn, cfg, f, {"course_id": 2})["already_here"] == 3
 
 

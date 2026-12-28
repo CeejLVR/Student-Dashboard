@@ -10,8 +10,8 @@ New packages: fsrs, genanki, zstandard (run: pip install -r requirements.txt).
 Not done / ideas:
 - Not tried on a real Anki deck exported from Christian's Anki, or on his real database.
 - FSRS uses default parameters (tuning them to his reviews needs PyTorch).
-- Anki export sends cards as new; schedules do not go back to Anki.
 - Planner skips classes, events, subscribed calendars and time blocks from Planning, and flags later overlaps until you re-plan.
-- Study blocks are not sent to Google Calendar.
-- Math shows a small built-in subset of LaTeX (uses KaTeX instead if another feature loads window.katex).
+- Study blocks are not sent to Google Calendar (they do show on the Calendar page).
 - AI-made cards and questions: add through the existing agent tools study add_card / add_question.
+- Anki export includes progress (due, interval, FSRS state), but has only been read back by this app, not opened in Anki itself.
+- Other features can make a card with study.cards.save_note(conn, cfg, {"kind": "basic", "front": ..., "back": ...}); keep that stable.

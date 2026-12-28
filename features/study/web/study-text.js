@@ -5,9 +5,24 @@ const SYMBOLS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "�
   phi: "φ", omega: "ω", zeta: "ζ", eta: "η", Delta: "Δ", Omega: "Ω", Sigma: "Σ", Phi: "Φ", infty: "∞", int: "∫", sum: "∑", prod: "∏", partial: "∂", nabla: "∇", cdot: "·",
   times: "×", pm: "±", leq: "≤", le: "≤", geq: "≥", ge: "≥", neq: "≠", ne: "≠", approx: "≈", to: "→", rightarrow: "→", Rightarrow: "⇒", in: "∈", parallel: "∥", angle: "∠",
   oplus: "⊕", land: "∧", lor: "∨", neg: "¬", ldots: "…", dots: "…", degree: "°", quad: "  ", ",": " ", ";": " ", "!": "", left: "", right: "", "{": "{", "}": "}" };
-// Enough TeX for course cards without a big library: fractions, roots, powers, indexes and symbols.
+// KaTeX comes from the Notes feature. Until it loads (or if Notes is missing) simple math still reads well.
+let katex = null, loading = null;
+const plain = (html) => { const t = document.createElement("textarea"); t.innerHTML = html; return t.value; };
+const texHtml = (src) => katex.renderToString(src, { throwOnError: false, strict: false, trust: false, maxExpand: 500 });
+function loadMath() {
+  loading ||= import("/api/notes/vendor/katex.mjs").then((m) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "/api/notes/vendor/katex.min.css";
+    document.head.append(css);
+    katex = m.default;
+    document.querySelectorAll(".st-math[data-tex]").forEach((el) => { el.outerHTML = texHtml(el.dataset.tex); });
+  }, () => {});
+}
+// Fallback: fractions, roots, powers, indexes and symbols.
 function math(s) {
-  if (window.katex) { try { return window.katex.renderToString(s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&"), { throwOnError: false }); } catch { /* fall through */ } }
+  if (katex) return texHtml(plain(s));
+  loadMath();
+  const source = s;
   const arg = "\\{((?:[^{}]|\\{[^{}]*\\})*)\\}";
   for (let i = 0; i < 4; i++) {
     s = s.replace(new RegExp(`\\\\[dt]?frac\\s*${arg}\\s*${arg}`, "g"), '<span class="st-frac"><span>$1</span><span>$2</span></span>')
@@ -16,7 +31,7 @@ function math(s) {
   }
   for (let i = 0; i < 2; i++) s = s.replace(new RegExp(`\\^${arg}`, "g"), "<sup>$1</sup>").replace(new RegExp(`_${arg}`, "g"), "<sub>$1</sub>");
   s = s.replace(/\\([A-Za-z]+|[,;!{}])/g, (m, w) => SYMBOLS[w] ?? esc(w));
-  return `<span class="st-math">${s.replace(/\^(\w)/g, "<sup>$1</sup>").replace(/_(\w)/g, "<sub>$1</sub>")}</span>`;
+  return `<span class="st-math" data-tex="${source}">${s.replace(/\^(\w)/g, "<sup>$1</sup>").replace(/_(\w)/g, "<sub>$1</sub>")}</span>`;
 }
 
 export function rich(raw) {
