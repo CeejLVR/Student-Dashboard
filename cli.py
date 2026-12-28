@@ -103,8 +103,11 @@ def cmd_demo(conn, cfg, args) -> None:
 
 
 def cmd_serve(conn, cfg, args) -> None:
-    from web.server import serve
+    from web.server import already_running, serve
 
+    if already_running(f"http://127.0.0.1:{args.port}"):  # don't rebuild the demo under a running copy
+        serve(cfg, host=args.host, port=args.port, open_browser=args.open)
+        return
     if args.demo:
         from web.sample import build_demo
 

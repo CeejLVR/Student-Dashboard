@@ -24,6 +24,18 @@ cloud and mock calendar; not yet run against real Google or a real syllabus).
   share them; localStorage caches it to avoid a theme flash. Front end validates values (web/static/app.js
   mergeSettings); server only checks it is an object under 20 KB.
 
+## Hub and feature modules (2026-12-28)
+- One big second-brain build; replaces the one-phase-at-a-time order. Local AI comes later.
+- A feature = one folder in features/, found at start (common/features.py). No shared files to edit.
+  Guide: docs/feature-modules.md. Core pages still live in app.js; a module can replace one by reusing its id.
+- web/static/hub.js: registry, navigation, palette, capture, search page, Today widgets, backup screen.
+  `route()` gives each page its own element, so a slow page can't draw over the next one.
+- Database connections: tables are checked once per server start, then one plain connection per request.
+- Requests: Host must be localhost, this PC's name or an IP (blocks DNS rebinding); POSTs with a
+  form-style content type are refused (blocks cross-site posts).
+- Backups: data/backups/*.zip, one automatic per day (last 7 kept), restore copies through SQLite's backup
+  API (Windows can't replace an open file) and always makes a safety backup first. Tokens are not included.
+
 ## Key parameters (config/settings.toml)
 - Embedding model `bge-m3` via Ollama; chat model placeholder `qwen3:8b` (Phase 3).
 - Chunks: 1200 chars, 150 overlap, never across pages. top_k 5, cosine floor 0.35.
