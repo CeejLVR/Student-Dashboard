@@ -105,3 +105,4 @@ a.chip[aria-current="true"] { background: var(--ink); color: var(--surface); }
   dialog.pal-dlg { margin-top: 12px; }
   .pal-item { padding: 11px 10px; }
 }
+.courses .empty { grid-column: 1 / -1; }

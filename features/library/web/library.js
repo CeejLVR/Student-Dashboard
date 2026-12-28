@@ -268,3 +268,10 @@ Hub.feature("library", {
   ],
   captures: [{ id: "page", label: "Web page", icon: "open", prefixes: ["read", "clip"], placeholder: "https://…", submit: (text) => saveUrl(text, { read_later: true }) }],
 });
+
+// Search results and chat sources link to the raw file; open them in the reader at the cited page instead.
+// Ctrl/middle-click still opens the raw file.
+document.addEventListener("click", (e) => {
+  const m = !e.ctrlKey && !e.metaKey && !e.shiftKey && /^\/files\/(\d+)(?:#page=(\d+))?$/.exec(e.target.closest?.("a")?.getAttribute("href") || "");
+  if (m) { e.preventDefault(); location.hash = `#/library/${m[1]}${m[2] ? `?page=${m[2]}` : ""}`; }
+});
