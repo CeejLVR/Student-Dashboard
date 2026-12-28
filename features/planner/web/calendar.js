@@ -63,8 +63,8 @@ async function renderCalendar(el, { params }) {
       return `<div class="pl-md ${d.slice(0, 7) === day.slice(0, 7) ? "" : "out"} ${d === today ? "now" : ""}"><button type="button" class="n" data-day="${d}" aria-label="Open ${esc(toDate(d).toDateString())}">${+d.slice(8)}</button>${breakOn(d) ? `<span class="faint small">${esc(breakOn(d).title)}</span>` : ""}${list.slice(0, 4).map(chip).join("")}${list.length > 4 ? `<span class="faint small">+${list.length - 4} more</span>` : ""}</div>`;
     }).join("")}</div></section>`;
   } else {
-    body = `<section class="card pl-week"><div class="pl-grid ${n === 1 ? "one" : ""}" style="--n:${n};--hh:${HOUR}px"><div class="pl-dh"></div>${days.map((d) => `<div class="pl-dh ${d === today ? "now" : ""}">${esc(toDate(d).toLocaleDateString([], { weekday: "short", day: "numeric" }))}${breakOn(d) ? `<div class="faint">${esc(breakOn(d).title)}</div>` : ""}</div>`).join("")}
-      <div></div>${days.map((d) => `<div class="pl-ad">${allDay(d).map(chip).join("")}</div>`).join("")}
+    body = `<section class="card pl-week"><div class="pl-grid ${n === 1 ? "one" : ""}" style="--n:${n};--hh:${HOUR}px"><div class="pl-dh"></div>${days.map((d) => `<div class="pl-dh ${d === today ? "now" : ""}">${esc(toDate(d).toLocaleDateString([], { weekday: "short", day: "numeric" }))}</div>`).join("")}
+      <div class="pl-corner"></div>${days.map((d) => `<div class="pl-ad">${breakOn(d) ? `<span class="faint small">${esc(breakOn(d).title)}</span>` : ""}${allDay(d).map(chip).join("")}</div>`).join("")}
       <div class="pl-hours">${Array.from({ length: 23 }, (_, h) => `<span style="top:${(h + 1) * HOUR}px">${(h + 1) % 12 || 12}${h + 1 < 12 ? "a" : "p"}</span>`).join("")}</div>
       ${days.map((d) => `<div class="pl-day" data-col="${d}">${timed(d).map((g) => `<button type="button" class="pl-ev ${g.x.type} ${g.x.cancelled ? "off" : ""} ${g.x.done ? "done" : ""}" style="--cc:${colorOf(g.x)};${pos(g)}" data-i="${items.indexOf(g.x)}"><b>${esc(label(g.x))}</b>${hm(g.x.start)}${g.x.location ? ` · ${esc(g.x.location)}` : ""}</button>`).join("")}
         ${suggestion && d === day ? suggestion.blocks.map((b, i) => `<button type="button" class="pl-ev suggest" style="--cc:var(--accent);${pos({ a: minOf(b.start_at), b: minOf(b.end_at), col: 0, n: 1 })}" data-drop="${i}" title="Tap to leave this out"><b>${esc(b.title)}</b>${hm(b.start_at)}, ${mins(b.minutes)} · ${esc(b.why)}</button>`).join("") : ""}
@@ -75,12 +75,12 @@ async function renderCalendar(el, { params }) {
     <div class="pl-calbar"><a class="btn small" href="${url({ day: today })}">Today</a><a class="btn small" href="${url({ day: step(-1) })}" aria-label="Earlier">‹</a><a class="btn small" href="${url({ day: step(1) })}" aria-label="Later">›</a><h2>${esc(title)}</h2><span class="spacer"></span>
       <div class="seg" role="group">${["day", "week", "month"].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${m === mode}">${Hub.cap(m)}</button>`).join("")}</div></div>
     <div class="tabs">${LAYERS.map(([k, l]) => `<button type="button" class="chip" data-layer="${k}" aria-pressed="${!hidden.includes(k)}">${l}</button>`).join("")}</div>
-    ${suggestion ? `<div class="notice info" style="margin-bottom:12px">${icon("clock")}<div><b>${suggestion.blocks.length ? `Suggested plan: ${suggestion.blocks.length} blocks` : "No free time or no work to place on this day."}</b>${suggestion.blocks.length ? " Tap a block to leave it out." : ""}${suggestion.no_room.length ? `<div>No room for: ${suggestion.no_room.map((x) => `${esc(x.title)} (${mins(x.minutes)}, ${esc(x.why)})`).join("; ")}</div>` : ""}
-      <div class="row" style="margin-top:8px">${suggestion.blocks.length ? '<button class="btn small primary" data-accept>Save plan</button>' : ""}<button class="btn small" data-nope>Dismiss</button></div></div></div>` : ""}${body}`;
+    ${suggestion ? `<div class="notice info" style="margin-bottom:12px">${icon("clock")}<div><b>${suggestion.blocks.length ? `Suggested plan: ${suggestion.blocks.length} blocks` : suggestion.no_room.length ? "Not enough free time left on this day." : "Nothing needs a time block on this day."}</b>${suggestion.blocks.length ? " Tap a block to leave it out." : ""}${suggestion.no_room.length ? `<div>No room for: ${suggestion.no_room.map((x) => `${esc(x.title)} (${mins(x.minutes)}, ${esc(x.why)})`).join("; ")}</div>` : ""}
+      <div class="row" style="margin-top:8px">${suggestion.blocks.length ? '<button class="btn small primary" data-accept>Save plan</button>' : ""}<button class="btn small" data-next>Plan the next day</button><button class="btn small" data-nope>Dismiss</button></div></div></div>` : ""}${body}`;
 
   quickBox($("[data-quick]", el), { placeholder: "Add an event: study group thu 3-5pm", onAdd: (text) => act(() => post(`${P}/events/quick`, { text }), "Event added") });
   const wk = $(".pl-week", el);
-  if (wk && innerWidth >= 760) wk.scrollTop = 7.5 * HOUR;
+  if (wk) wk.scrollTop = 7.5 * HOUR;
   const plan = async (d) => { try { const s = await post(`${P}/plan-day`, { day: d }); suggestion = s; const u = `#/calendar?mode=day&day=${d}`; if (location.hash === u) Hub.refresh(); else Hub.go(u); } catch (e) { toast(e.message); } };
   if (params.get("plan")) { history.replaceState(null, "", `#/calendar?mode=day&day=${today}`); plan(today); }
 
@@ -95,6 +95,7 @@ async function renderCalendar(el, { params }) {
     else if (d.i) open(items[+d.i]);
     else if (d.drop) { suggestion.blocks.splice(+d.drop, 1); Hub.refresh(); }
     else if ("plan" in d) plan(mode === "day" && day > today ? day : today);
+    else if ("next" in d) plan(addDays(suggestion.day, 1));
     else if ("accept" in d) act(async () => { await post(`${P}/plan-day/accept`, { blocks: suggestion.blocks }); suggestion = null; }, "Plan saved");
     else if ("nope" in d) { suggestion = null; Hub.refresh(); }
     else if ("sched" in d) scheduleDialog();

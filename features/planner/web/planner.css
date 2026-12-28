@@ -35,8 +35,10 @@
 .pl-grid { display: grid; grid-template-columns: 48px repeat(var(--n), minmax(104px, 1fr)); min-width: calc(48px + var(--n) * 104px); }
 .pl-grid.one { min-width: 0; }
 .pl-dh { position: sticky; top: 0; z-index: 6; background: var(--surface); padding: 8px 6px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.pl-week .pl-dh { height: 36px; overflow: hidden; }
 .pl-dh.now { color: var(--accent); }
 .pl-ad { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; display: grid; gap: 3px; align-content: start; min-height: 28px; min-width: 0; }
+.pl-grid .pl-ad, .pl-corner { position: sticky; top: 36px; z-index: 5; background: var(--surface); }
 .pl-hours, .pl-day { position: relative; height: calc(24 * var(--hh)); }
 .pl-hours span { position: absolute; right: 6px; font-size: 11px; color: var(--ink-3); transform: translateY(-50%); }
 .pl-day { border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hh)); touch-action: pan-x pan-y; }
@@ -65,6 +67,6 @@
 @media (max-width: 760px) {
   .pl-board { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78vw; overflow-x: auto; }
   .pl-md { min-height: 64px; } .pl-md .pl-chip { font-size: 0; height: 6px; padding: 0; }
-  .pl-week { max-height: none; }
+  .pl-week { max-height: 68vh; }
   .pl-title { padding: 2px 0; }
 }
