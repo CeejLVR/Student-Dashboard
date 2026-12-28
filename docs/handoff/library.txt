@@ -1,0 +1,5 @@
+LIBRARY HANDOFF (updated 2026-12-28, while building)
+Branch: claude/project-thread-qffjac. Package: library/. Front end: web/static/library.js + library.css.
+
+DONE: library/schema.py (tables), library/convert.py (every file type to pages plus a view PDF).
+NEXT: importer, course sorting, watcher, web clips, reader API, library and reader pages, tests.
