@@ -1,0 +1,3 @@
+# Extras. The launcher tries these, and the app runs without them if one cannot be installed.
+# Supernote .note files (its fusepy dependency needs a working build setup):
+supernotelib==0.7.3

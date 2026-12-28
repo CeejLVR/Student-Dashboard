@@ -81,12 +81,9 @@ def create(conn: sqlite3.Connection, data_dir: Path, kind: str) -> Path:
 
 
 def auto(conn: sqlite3.Connection, data_dir: Path) -> Path | None:
-    """One automatic backup per day, made when the app starts. Skipped while the database is empty."""
+    """One automatic backup per day, made when the app starts."""
     today = f"studyhub-auto-{datetime.now():%Y-%m-%d}-"
     if any(p.name.startswith(today) for p in folder(data_dir).glob("*.zip")):
-        return None
-    tables = [t for t in _tables(conn) if t not in ("meta", "settings")]
-    if not any(conn.execute(f'SELECT 1 FROM "{t}" LIMIT 1').fetchone() for t in tables):
         return None
     return create(conn, data_dir, "auto")
 

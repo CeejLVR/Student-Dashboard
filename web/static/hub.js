@@ -80,7 +80,7 @@ const Hub = (() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const all = [
       ...[...ACTIONS.values()].map((a) => ({ title: a.title, sub: "Action", icon: a.icon, run: a.run, text: `${a.title} ${a.keywords}` })),
-      ...Object.entries(PAGES).map(([id, p]) => ({ title: p.title, sub: "Page", icon: p.icon, run: () => go(`#/${id}`), text: `${p.title} go to ${id}` })),
+      ...Object.entries(PAGES).filter(([, p]) => p.nav !== false).map(([id, p]) => ({ title: p.title, sub: "Page", icon: p.icon, run: () => go(`#/${id}`), text: `${p.title} go to ${id}` })),
     ];
     if (!words.length) return all;
     return all.map((c) => ({ ...c, s: score(c.text, words) })).filter((c) => c.s >= 0).sort((a, b) => b.s - a.s);
@@ -245,7 +245,7 @@ const Hub = (() => {
       } },
       { id: "plan", title: "Today's plan", icon: "clock", size: "s", default: true, link: "#/study", async render(el) { el.innerHTML = planSlots((await overview()).plan); } },
       { id: "courses", title: "Courses", icon: "study", size: "l", default: true, link: "#/tracker", async render(el) {
-        el.innerHTML = `<div class="courses">${(await overview()).courses.map(courseCard).join("") || `<div class="empty">No courses yet. Add one on the Tracker page.</div>`}</div>`;
+        el.innerHTML = `<div class="courses">${(await overview()).courses.filter((c) => c.name !== "General").map(courseCard).join("") || `<div class="empty">No courses yet. Add one on the Tracker page.</div>`}</div>`;
       } },
       { id: "gaps", title: "Gaps in your notes", icon: "alert", size: "s", default: true, async render(el) {
         const gaps = (await overview()).gaps;
@@ -269,7 +269,14 @@ const Hub = (() => {
     if (f) f.title.value = title;
     return { message: "" };
   }
-  const defaultLayout = () => [...WIDGETS.values()].filter((w) => w.default).map((w) => ({ id: w.id, size: w.size }));
+  // The first-run layout: what's next at the top, wide cards beside narrow ones so there are no holes.
+  const FIRST = [["ask", "xl"], ["stats", "xl"], ["upcoming", "l"], ["planner.today", "s"], ["planner.agenda", "s"], ["courses", "l"],
+                 ["planner.habits", "s"], ["links.pinned", "s"], ["library.reading", "s"], ["notes.recent", "s"]];
+  function defaultLayout() {
+    const on = [...WIDGETS.values()].filter((w) => w.default && !(w.id === "plan" && WIDGETS.has("planner.agenda"))); // the schedule includes the study plan
+    const first = FIRST.filter(([id]) => on.some((w) => w.id === id)).map(([id, size]) => ({ id, size }));
+    return [...first, ...on.filter((w) => !first.some((f) => f.id === w.id)).map((w) => ({ id: w.id, size: w.size }))];
+  }
   const layout = () => settings.widgets || defaultLayout();
 
   async function drawWidget(card) {

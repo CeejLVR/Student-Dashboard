@@ -94,12 +94,19 @@ class App:
         row = self.db().execute("SELECT path, sha256 FROM items WHERE id = ?", (item_id,)).fetchone()
         if not row or not Path(row["path"]).exists():
             return None
+        source = Path(row["path"])
+        if "library" in mods.features():  # slides, documents and web pages have a PDF made by the library
+            view = self.db().execute("SELECT view_path FROM lib_files WHERE item_id = ?", (item_id,)).fetchone()
+            if view and view["view_path"] and Path(view["view_path"]).exists():
+                source = Path(view["view_path"])
+        if source.suffix.lower() != ".pdf":
+            return None
         out = self.thumbs / f"{row['sha256'][:12]}-p{page}.png"
         if not out.exists():
             import pymupdf
 
             self.thumbs.mkdir(parents=True, exist_ok=True)
-            with pymupdf.open(row["path"]) as doc:
+            with pymupdf.open(source) as doc:
                 if not 1 <= page <= doc.page_count:
                     return None
                 p = doc[page - 1]
