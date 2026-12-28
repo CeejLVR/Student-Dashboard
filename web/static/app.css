@@ -425,7 +425,7 @@ input[type="color"] { width: 34px; height: 30px; border: 1px solid var(--line); 
   .grade-card .need-row { flex-direction: column; margin-top: 4px; }
   .msg { max-width: 92%; }
   .chat-main { min-height: 60vh; }
-  .tabbar { display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar { display: grid; grid-template-columns: repeat(var(--tabs, 5), minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 7px; font-size: 11px; font-weight: 600; color: var(--ink-3); position: relative; }
   .tabbar a:hover { text-decoration: none; }
   .tabbar a.active { color: var(--accent); }
