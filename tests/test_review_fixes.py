@@ -135,3 +135,67 @@ def test_an_answered_suggestion_cannot_be_reopened(conn, cfg):
     with pytest.raises(ValueError, match="already applied"):
         changes.decide(conn, cfg, 1, True)
     assert changes.get(conn, 1)["status"] == "applied"
+
+
+def test_page_saver_connects_only_to_the_address_it_checked(monkeypatch):
+    """A site that answers the check with a public address and the connection with a private one."""
+    import socket
+
+    from features.library import clip
+
+    answers = iter(["93.184.216.34", "127.0.0.1"])
+    monkeypatch.setattr(clip.socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), 0))])
+    monkeypatch.setattr(clip.urllib.request, "getproxies", lambda: {})
+    monkeypatch.setattr(clip.socket, "create_connection", lambda *a, **k: pytest.fail(f"connected to {a[0]}"))
+    with pytest.raises(ValueError, match="private network"):
+        clip.fetch("http://rebind.example/")
+
+
+def test_page_saver_still_fetches(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from features.library import clip
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(self.headers["Host"].encode())
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(clip, "_public_addresses", lambda host, port=None: ["127.0.0.1"])
+    monkeypatch.setattr(clip.urllib.request, "getproxies", lambda: {})
+    try:
+        body, ctype, _ = clip.fetch(f"http://page.example:{srv.server_address[1]}/")
+        assert body.startswith(b"page.example") and ctype == "text/html"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_approving_a_slow_action_does_not_lock_the_database(conn, cfg, monkeypatch):
+    from features.library import clip
+
+    s = Session(conn, cfg, "claude-code")
+    access.save(conn, {"access": {**s.agent["access"], "library": "suggest"}}, s.agent["id"])
+    assert s.call("library__save_page", {"url": "https://example.com/a"})[1]
+    page = "<html><body><article><h1>Saved page</h1>" + "<p>Enough words here to count as an article.</p>" * 9 + "</article></body></html>"
+
+    def download(*a, **k):
+        other = connect(cfg["paths"]["data_dir"], init=False)
+        other.execute("PRAGMA busy_timeout = 0")
+        store.create_note(other, "Typed meanwhile", "x")
+        other.close()
+        return page.encode(), "text/html", "https://example.com/a"
+
+    monkeypatch.setattr(clip.save, "__kwdefaults__", {**clip.save.__kwdefaults__, "get": download})
+    changes.decide(conn, cfg, 1, True)
+    assert store.find_note(conn, "Typed meanwhile")
+    assert changes.get(conn, 1)["status"] == "applied" and changes.get(conn, 1)["result"]

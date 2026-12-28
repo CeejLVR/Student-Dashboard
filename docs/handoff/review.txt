@@ -1,7 +1,9 @@
-REVIEW: WHERE THIS LEFT OFF (2026-12-28, 3:54 PM New York)
+REVIEW: WHERE THIS LEFT OFF (2026-12-28, 3:57 PM New York)
 Branch: claude/project-thread-ri6qes, PR into claude/project-thread-w5rffs. Reviewed in full at commit 772880f.
 The second round (up to 509e36b) is merged in and passes the tests. Its agent, inbox, notes and library server
-code got a quick read with nothing serious found; its planning and study changes were NOT reviewed.
+code got a quick read with nothing serious found; its planning and study changes were read too, with no problem
+found (reminders, class editing, planner clashes, time estimates, Anki progress export). Fixes 1 to 4 were PR 22,
+fixes 5 and 6 are in a later PR from the same branch.
 
 FIXED (tests in tests/test_review_fixes.py, each failed before its fix)
 1. Another website could trigger actions in the running app. Shown in Chromium: just opening a page on another
@@ -12,19 +14,18 @@ FIXED (tests in tests/test_review_fixes.py, each failed before its fix)
 3. Approving an agent's note edit after the note had changed marked it approved with nothing saved. It now stays
    in the queue.
 4. An agent could sign a note edit as "me" in the version history. It is now always the agent's own name.
+5. The web page saver looked an address up twice, so a hostile site could pass the check and then point it at the
+   home network. It now connects to the address it checked. Behind a proxy the proxy still does the lookup.
+6. An agent saving a web page locked the database while it downloaded, or failed if you saved something meanwhile.
 
 CHECKED BY READING, NO PROBLEM FOUND
 - DNS rebinding (Host check), feature file and backup paths, zip import, Anki import, Markdown, card and quiz
   text, launcher and internship links, sandbox on uploaded files, agent access checks and undo.
 
 NOT FIXED, LESS SERIOUS
-- features/library/clip.py checks that an address is public, then looks it up again to fetch it. A hostile site
-  could change its answer in between and reach something on the home network. Fix: connect to the checked address.
-- Approving an agent's "save page" keeps the database locked while the page downloads, so another save at that
-  moment can fail with "database is locked". Fix: fetch before claiming the suggestion.
 - Undoing an agent's change does not remove files it saved to disk (already noted in changes.py).
 - With --host 0.0.0.0 there is still no password: anyone on that network can use the app.
 
 NEXT
-- Review the second round's planning and study changes, then make the first two fixes above.
+- Nothing left from this review. Look again at anything added after 2026-12-28.
 - The restore and locked-file fix was tested on Linux with a simulated lock, not on Windows.
