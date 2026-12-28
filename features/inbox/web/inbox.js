@@ -10,6 +10,7 @@ async function render(el) {
   // Features that did not register a place on the server can still take captures through the capture box.
   const taker = (id) => (Hub.captureTypes?.() || []).some((c) => c.id === id);
   if (!dests.some((d) => d.key === "task") && taker("task")) dests.push({ key: "task", label: "Task", client: true });
+  if (dests.some((d) => d.key === "task" && d.client)) data.items.forEach((x) => { if (x.suggest.tasky && x.suggest.to === "daily") x.suggest.to = "task"; });
   const card = (x) => {
     const s = x.suggest, when = s.due || "";
     return `<article class="card nt-in" data-id="${x.id}" tabindex="0"><textarea aria-label="Capture" rows="1">${esc(x.text)}</textarea>

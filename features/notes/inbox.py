@@ -85,18 +85,19 @@ def suggest(conn: sqlite3.Connection, text: str, course_id: int | None = None) -
                 break
     due = parse_when(text)
     only_link = _URL.fullmatch(text) or (len(text) < 200 and _URL.search(text))
+    tasky = len(text) < 200 and "\n" not in text and bool(due or _TASKY.match(first))
     if only_link and "library" in DESTINATIONS:
         to = "library"
     elif due and course_id and _GRADED.search(text):
         to = "assignment"
-    elif len(text) < 200 and "\n" not in text and (due or _TASKY.match(first)) and "task" in DESTINATIONS:
+    elif tasky and "task" in DESTINATIONS:
         to = "task"
     elif len(text) < 140 and "\n" not in text:
         to = "daily"
     else:
         to = "note"
     title = re.sub(r"^(#+|[-*]|\[ \])\s*|^(todo|task|note|idea)\s*[:-]\s*", "", first, flags=re.I).strip()
-    return {"to": to, "title": title[:120] or "Capture", "course_id": course_id, "due": due}
+    return {"to": to, "title": title[:120] or "Capture", "course_id": course_id, "due": due, "tasky": tasky}
 
 
 def _item(r: sqlite3.Row) -> dict:
