@@ -98,7 +98,7 @@ async function renderCalendar(el, { params }) {
     else if ("next" in d) plan(addDays(suggestion.day, 1));
     else if ("accept" in d) act(async () => { await post(`${P}/plan-day/accept`, { blocks: suggestion.blocks }); suggestion = null; }, "Plan saved");
     else if ("nope" in d) { suggestion = null; Hub.refresh(); }
-    else if ("sched" in d) scheduleDialog();
+    else if ("sched" in d) scheduleDialog().catch((err) => toast(err.message));
     else if ("feeds" in d) feedsDialog();
     else if (d.col) { const m = Math.floor(((e.clientY - b.getBoundingClientRect().top) / HOUR) * 2) * 30; timeDialog("event", { start: at(d.col, Math.min(m, 1380)), end: at(d.col, Math.min(m + 60, 1439)) }); }
   });
@@ -128,7 +128,8 @@ function open(x) {
   if (x.type === "event" || x.type === "block") return timeDialog(x.type, x);
   const when = x.start.length > 10 ? `${Hub.whenText(x.start)} to ${hm(x.end)}` : Hub.whenText(x.start);
   dialog(`<div class="sheet-body">${dialogHead(esc(x.title), esc(x.feed || x.code || ""))}<div>${esc(when)}</div>${x.location ? `<div class="muted">${esc(x.location)}</div>` : ""}${x.notes ? `<p class="small" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.notes)}</p>` : ""}
-    <div class="sheet-foot">${x.type === "class" ? `<button class="btn" data-skip>${x.cancelled ? "Class is back on" : "This one is cancelled"}</button>` : '<span class="faint small">Read-only</span>'}<span class="spacer"></span><button class="btn" data-close>Close</button></div></div>`, (dlg) => {
+    <div class="sheet-foot">${x.type === "class" ? `<button class="btn" data-skip>${x.cancelled ? "Class is back on" : "This one is cancelled"}</button><button class="btn" data-editclass>Edit class</button>` : '<span class="faint small">Read-only</span>'}<span class="spacer"></span><button class="btn" data-close>Close</button></div></div>`, (dlg) => {
+    $("[data-editclass]", dlg)?.addEventListener("click", () => { dlg.close(); scheduleDialog(x.id).catch((err) => toast(err.message)); });
     $("[data-skip]", dlg)?.addEventListener("click", () => act(async () => { await post(`${P}/classes/${x.id}/skip`, { day: x.start.slice(0, 10), undo: x.cancelled }); dlg.close(); }));
   });
 }
@@ -154,21 +155,23 @@ function timeDialog(type, x) {
   });
 }
 
-async function scheduleDialog() {
-  const s = await api(`${P}/schedule`);
+async function scheduleDialog(editId = null) {
+  const s = await api(`${P}/schedule`), c0 = s.classes.find((c) => c.id === editId) || { days: [] };
   dialog(`<div class="sheet-body">${dialogHead("Class schedule", "Repeats every week on the calendar")}
-    <ul class="pl-subs">${s.classes.map((c) => `<li><span><b>${esc(c.label)}</b> <span class="muted small">${c.days.map((d) => DOW[d]).join(" ")} ${hm(`2000-01-01T${c.start_time}`)} to ${hm(`2000-01-01T${c.end_time}`)}${c.location ? ` · ${esc(c.location)}` : ""}</span></span><button type="button" class="icon-btn sm" data-del="classes/${c.id}" aria-label="Delete ${esc(c.label)}">✕</button></li>`).join("") || '<li class="muted">No classes yet.</li>'}</ul>
-    <form data-class style="display:grid;gap:12px"><h3>Add a class</h3><div class="grid2">${field("Course", `<select class="input" name="course_id">${options(s.courses, "", "code", "Not a course")}</select>`)}${field("Kind", `<select class="input" name="kind">${s.kinds.map((k) => `<option value="${k}">${Hub.cap(k.replace("_", " "))}</option>`).join("")}</select>`)}</div>
-      ${field("Name (optional for a course)", '<input class="input" name="title">')}
-      <div class="row wrap">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}">${d}</label>`).join("")}</div>
-      <div class="grid3">${field("From", '<input class="input" type="time" name="start_time" required>')}${field("To", '<input class="input" type="time" name="end_time" required>')}${field("Room", '<input class="input" name="location">')}</div>
-      <div class="grid2">${field("First day (optional)", '<input class="input" type="date" name="starts_on">')}${field("Last day (optional)", '<input class="input" type="date" name="ends_on">')}</div><button class="btn primary">Add class</button></form>
+    <ul class="pl-subs">${s.classes.map((c) => `<li><span><b>${esc(c.label)}</b> <span class="muted small">${c.days.map((d) => DOW[d]).join(" ")} ${hm(`2000-01-01T${c.start_time}`)} to ${hm(`2000-01-01T${c.end_time}`)}${c.location ? ` · ${esc(c.location)}` : ""}</span></span><span class="spacer"></span><button type="button" class="btn small" data-editclass="${c.id}" aria-label="Edit ${esc(c.label)}">Edit</button><button type="button" class="icon-btn sm" data-del="classes/${c.id}" aria-label="Delete ${esc(c.label)}">✕</button></li>`).join("") || '<li class="muted">No classes yet.</li>'}</ul>
+    <form data-class style="display:grid;gap:12px"><h3>${editId ? `Edit ${esc(c0.label)}` : "Add a class"}</h3><div class="grid2">${field("Course", `<select class="input" name="course_id">${options(s.courses, c0.course_id, "code", "Not a course")}</select>`)}${field("Kind", `<select class="input" name="kind">${s.kinds.map((k) => `<option value="${k}" ${k === c0.kind ? "selected" : ""}>${Hub.cap(k.replace("_", " "))}</option>`).join("")}</select>`)}</div>
+      ${field("Name (optional for a course)", `<input class="input" name="title" value="${esc(c0.title || "")}">`)}
+      <div class="row wrap">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="days" value="${i}" ${c0.days.includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div>
+      <div class="grid3">${field("From", `<input class="input" type="time" name="start_time" required value="${esc(c0.start_time || "")}">`)}${field("To", `<input class="input" type="time" name="end_time" required value="${esc(c0.end_time || "")}">`)}${field("Room", `<input class="input" name="location" value="${esc(c0.location || "")}">`)}</div>
+      <div class="grid2">${field("First day (optional)", `<input class="input" type="date" name="starts_on" value="${esc(c0.starts_on || "")}">`)}${field("Last day (optional)", `<input class="input" type="date" name="ends_on" value="${esc(c0.ends_on || "")}">`)}</div><div class="row">${editId ? '<button type="button" class="btn" data-canceledit>Cancel</button>' : ""}<button class="btn primary" style="flex:1">${editId ? "Save class" : "Add class"}</button></div></form>
     <form data-break style="display:grid;gap:12px"><h3>Days with no classes</h3><ul class="pl-subs">${s.breaks.map((b) => `<li><span>${esc(b.title)} <span class="muted small">${b.starts_on} to ${b.ends_on}</span></span><button type="button" class="icon-btn sm" data-del="breaks/${b.id}" aria-label="Delete">✕</button></li>`).join("")}</ul>
       <div class="grid3">${field("Name", '<input class="input" name="title" placeholder="Spring break">')}${field("First day", '<input class="input" type="date" name="starts_on" required>')}${field("Last day", '<input class="input" type="date" name="ends_on">')}</div><button class="btn">Add break</button></form></div>`, (dlg) => {
     const again = (fn) => act(async () => { await fn(); dlg.close(); scheduleDialog(); });
-    $("[data-class]", dlg).addEventListener("submit", (e) => { e.preventDefault(); const f = new FormData(e.target); again(() => post(`${P}/classes`, { ...Object.fromEntries(f), days: f.getAll("days").map(Number) })); });
+    $("[data-class]", dlg).addEventListener("submit", (e) => { e.preventDefault(); const f = new FormData(e.target); again(() => post(`${P}/classes${editId ? `/${editId}` : ""}`, { ...Object.fromEntries(f), days: f.getAll("days").map(Number) })); });
     $("[data-break]", dlg).addEventListener("submit", (e) => { e.preventDefault(); again(() => post(`${P}/breaks`, Object.fromEntries(new FormData(e.target)))); });
-    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-del]"); if (b) again(() => post(`${P}/${b.dataset.del}/delete`, {})); });
+    dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-del], [data-editclass], [data-canceledit]"); if (!b) return;
+      if (b.dataset.del) again(() => post(`${P}/${b.dataset.del}/delete`, {})); else { dlg.close(); scheduleDialog(+b.dataset.editclass || null).catch((err) => toast(err.message)); } });
+    if (editId) $("[data-class]", dlg).scrollIntoView();
   });
 }
 

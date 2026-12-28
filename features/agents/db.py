@@ -98,6 +98,18 @@ CREATE TABLE IF NOT EXISTS agent_runs (             -- jobs you gave a resident 
     started_at TEXT NOT NULL,
     ended_at   TEXT
 );
+CREATE TABLE IF NOT EXISTS agent_schedules (        -- jobs that run by themselves; off until you turn one on
+    id          INTEGER PRIMARY KEY,
+    agent_id    INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    task        TEXT NOT NULL,
+    days        TEXT NOT NULL,                      -- JSON list, 0 = Monday
+    time        TEXT NOT NULL,                      -- HH:MM, the PC's local time
+    enabled     INTEGER NOT NULL DEFAULT 0,
+    last_day    TEXT,                               -- last date it ran, so it runs at most once a day
+    last_run_id INTEGER,
+    problem     TEXT,                               -- why it couldn't start, if it couldn't
+    created_at  TEXT NOT NULL
+);
 """
 
 

@@ -72,6 +72,29 @@ function profileDialog(p) {
   (dlg) => form(dlg, (f) => post("/api/agents/profile", { about: f.about.value, rules: f.rules.value }), "Saved"));
 }
 
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const dayText = (d) => (d.length === 7 ? "Every day" : d.join() === "0,1,2,3,4" ? "Weekdays" : d.map((x) => DAYS[x]).join(", "));
+const clock = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function scheduleDialog(d, s) {
+  const v = s || { agent_id: 0, task: "", days: [6], time: "18:00" };
+  dialog(`<form class="sheet-body">${dialogHead(s ? "Edit scheduled job" : "Schedule a job", "Runs while Study Hub is open, and uses your Claude plan like any other job.")}
+    ${field("Agent", `<select class="input" name="agent_id">${opts(d.agents.filter((a) => a.kind === "resident").map((a) => [a.id, a.name]), v.agent_id)}</select>`)}
+    ${field("Job", `<textarea class="input" name="task" rows="4" required maxlength="8000">${esc(v.task)}</textarea>`)}
+    <div class="fld"><span>Days</span><div class="row wrap">${DAYS.map((l, i) => `<label class="chip"><input type="checkbox" name="day" value="${i}" ${v.days.includes(i) ? "checked" : ""}>${l}</label>`).join("")}</div></div>
+    ${field("Time", `<input class="input" type="time" name="time" required value="${esc(v.time)}">`, "If Study Hub was closed then, it runs once when you open it later that day.")}
+    ${foot("Save", s ? `<button type="button" class="btn danger" id="sc-del">Delete</button>` : "")}</form>`, (dlg) => {
+    form(dlg, (f) => post(`/api/agents/schedules${s ? `/${s.id}` : ""}`, { agent_id: +f.agent_id.value, task: f.task.value, time: f.time.value,
+      days: [...f.querySelectorAll('[name="day"]:checked')].map((x) => +x.value) }), s ? "Saved" : "Saved. Switch it on when you're ready.");
+    $("#sc-del", dlg)?.addEventListener("click", (e) => { if (confirmTwice(e.target)) { dlg.close(); attempt(() => del(`/api/agents/schedules/${s.id}`), "Deleted"); } });
+  });
+}
+const scheduleCard = (d) => `<section class="card"><div class="card-head"><h2>Scheduled jobs</h2><button class="btn small" id="sc-new">Schedule a job</button></div>
+  ${d.schedules.map((s) => `<div class="ag-row"><div class="ag-main"><button class="linkish" data-sched="${s.id}">${esc(s.task.slice(0, 160))}</button>
+    <div class="small faint">${esc(s.agent)} · ${dayText(s.days)} at ${esc(clock(s.time))}${s.last_status ? ` · last run: ${esc(s.last_status)}` : ""}${s.enabled ? "" : " · off"}</div>
+    ${s.enabled && s.problem ? `<div class="small ag-bad">Couldn't start: ${esc(s.problem)}</div>` : ""}</div>
+    <button type="button" class="sw" role="switch" aria-checked="${s.enabled}" aria-label="Scheduled job on or off" data-sched-on="${s.id}"></button></div>`).join("")
+    || `<div class="empty small">Nothing scheduled.</div>`}</section>`;
+
 const pendingCard = (list) => !list.length ? "" : `<section class="card ag-review"><div class="card-head"><h2>Waiting for your OK</h2><span class="chip accent">${list.length}</span></div>
   ${list.map((c) => { const text = c.payload.text ?? c.payload.summary ?? c.payload.body; const key = "text" in c.payload ? "text" : "summary" in c.payload ? "summary" : "body" in c.payload ? "body" : "";
     return `<div class="ag-row"><div class="ag-main"><div class="small faint">${esc(c.agent || "An agent")} · ${esc(when(c.created_at))}${c.payload.source ? ` · from ${esc(c.payload.source)}` : ""}</div>
@@ -94,6 +117,7 @@ async function agentsTab(el) {
       <div class="row wrap">${a.kind === "resident" ? `<button class="btn small primary" data-run="${a.id}" ${running || !a.enabled ? "disabled" : ""}>Give it a job</button>` : `<button class="btn small primary" data-connect="${a.id}">Connect</button>`}
         <button class="btn small" data-agent="${a.id}">Edit</button></div></section>`).join("")}</div>
     <div class="row wrap"><button class="btn" id="ag-new">New agent</button><button class="btn" id="ag-profile">About you and rules</button></div>
+    ${scheduleCard(d)}
     ${d.runs.length ? `<section class="card"><div class="card-head"><h2>Jobs</h2></div>${d.runs.map((r) => `<div class="ag-row"><div class="ag-main">
       <div class="small faint">${esc(byId.get(r.agent_id)?.name || "")} · ${esc(when(r.started_at))} <span class="chip ${r.status === "done" ? "good" : r.status === "failed" ? "bad" : ""}">${{ running: "Working", done: "Done", failed: "Failed", stopped: "Stopped" }[r.status]}</span></div>
       <details ${r === d.runs[0] ? "open" : ""}><summary>${esc(r.task.slice(0, 160))}</summary><div class="ag-text">${esc(r.result || r.error || "Working on it. You can leave this page.")}</div></details></div>
@@ -105,6 +129,9 @@ async function agentsTab(el) {
   on(el, "[data-connect]", (b) => connectDialog(byId.get(+b.dataset.connect)));
   on(el, "[data-run]", (b) => runDialog(byId.get(+b.dataset.run)));
   on(el, "[data-agent]", (b) => agentDialog(d, byId.get(+b.dataset.agent)));
+  $("#sc-new", el).addEventListener("click", () => scheduleDialog(d, null));
+  on(el, "[data-sched]", (b) => scheduleDialog(d, d.schedules.find((s) => s.id === +b.dataset.sched)));
+  on(el, "[data-sched-on]", (b) => attempt(() => post(`/api/agents/schedules/${b.dataset.schedOn}`, { enabled: b.getAttribute("aria-checked") !== "true" })));
   on(el, "[data-stop]", (b) => attempt(() => post(`/api/agents/runs/${b.dataset.stop}/stop`, {}), "Stopped"));
   on(el, "[data-undo-run]", (b) => attempt(async () => { const r = await post(`/api/agents/runs/${b.dataset.undoRun}/undo`, {}); if (r.errors.length) throw new Error(r.errors[0]); }, "Undone"));
   $("#ag-new", el).addEventListener("click", () => agentDialog(d, null));

@@ -106,3 +106,13 @@ a.chip[aria-current="true"] { background: var(--ink); color: var(--surface); }
   .pal-item { padding: 11px 10px; }
 }
 .courses .empty { grid-column: 1 / -1; }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; padding: 6px 20px 18px; }
+.step { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+.step:hover { background: var(--surface-2); text-decoration: none; }
+.step > span { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 650; font-size: 13px; }
+.step svg { width: 15px; height: 15px; }
+.step b, .step small { display: block; }
+.step b { font-weight: 600; }
+.step small { color: var(--ink-3); font-size: 12.5px; }
+.step.done { opacity: .55; }

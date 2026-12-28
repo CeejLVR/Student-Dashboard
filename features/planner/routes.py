@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 
 from features.planner import calendar as C
-from features.planner import goals, habits, projects, quickadd, review
+from features.planner import goals, habits, projects, quickadd, reminders, review
 from features.planner import tasks as T
 from features.planner import util as U
 
@@ -34,6 +34,7 @@ def _get(conn, head, rid, act, q):
                   "schedule": lambda: C.schedule(conn), "feeds": lambda: {"feeds": C.feeds(conn)},
                   "workload": lambda: {"weeks": C.workload(conn)}, "habits": lambda: habits.page(conn),
                   "goals": lambda: {"goals": goals.list_goals(conn)}, "review": lambda: review.get(conn, q.get("week")),
+                  "reminders": lambda: reminders.due_now(conn),
                   "prefs": lambda: U.get_prefs(conn)}
         return simple[head]() if head in simple else None
     if (head, act) == ("tasks", "done"):

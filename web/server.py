@@ -373,6 +373,10 @@ def serve(cfg: dict, host: str = "127.0.0.1", port: int = 8765, open_browser: bo
         except Exception as e:  # a full disk must not stop the app from opening
             print(f"Today's automatic backup failed: {e}")
         app.done()
+        if "agents" in mods.features():
+            from features.agents import schedule
+
+            schedule.start_clock(cfg)  # agent jobs you turned on; the demo never runs any
     print(f"Study Hub dashboard at {url}  (database: {Path(cfg['paths']['data_dir']) / 'studyhub.db'})")
     print("Press Ctrl+C to stop.")
     if open_browser:

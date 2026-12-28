@@ -18,6 +18,11 @@ Other apps that support MCP use the JSON on the same screen. A name Study Hub ha
 Per agent and area you choose Off, Read, Ask me first, or Read and write. New agents can read everything except grades
 and money. Skills can never be saved without your OK, because other agents follow them.
 
+## Scheduled jobs
+Agents page > Scheduled jobs. Pick an agent, days and a time. Every schedule starts off, including the ready-made weekly
+tidy-up. Jobs run only while Study Hub is open, one at a time, with the agent's normal permissions, log and undo. A missed
+time runs once later the same day. If it can't start (cloud switch off, agent paused), the page says why.
+
 ## Safety
 - Every read and write is in the Activity tab. Any database change can be undone, unless you edited it since.
   Files an action wrote to disk are not covered.

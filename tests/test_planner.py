@@ -3,7 +3,8 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from common.db import connect
-from features.planner import calendar, goals, habits, ics, projects, quickadd, recur, review, routes, tasks
+from features.planner import calendar, goals, habits, ics, projects, quickadd, recur, reminders, review, routes, tasks
+from features.planner import util as U
 
 NOW = datetime(2027, 2, 1, 14, 0)  # a Monday
 
@@ -176,6 +177,26 @@ def test_goals_and_review(conn):
 
 def test_every_page_route_answers(conn):
     for path in ("today", "tasks", "tasks/done", "projects", "projects/1", "schedule", "feeds", "workload", "habits", "goals",
-                 "review", "prefs"):
+                 "review", "prefs", "reminders"):
         assert routes.handle("GET", path.split("/"), {}, None, conn) is not None, path
     assert routes.handle("GET", ["nope"], {}, None, conn) is None
+
+
+def test_reminders(conn):
+    calendar.save_class(conn, {"course_id": 1, "days": [0], "start_time": "14:08", "end_time": "15:00"})
+    c2 = calendar.save_class(conn, {"title": "Cancelled one", "days": [0], "start_time": "14:05", "end_time": "15:00"})
+    calendar.skip_class(conn, c2["id"], {"day": "2027-02-01"})
+    t = tasks.create(conn, {"title": "Call", "due_at": "2027-02-01T14:20"}, NOW)
+    tasks.create(conn, {"title": "Later", "due_at": "2027-02-01T18:00"}, NOW)
+    got = lambda now=NOW: {r["title"]: r["body"] for r in reminders.due_now(conn, now)["reminders"]}
+    assert got() == {"CSE 341 lecture": "Starts in 8 min", "Call": "Due in 20 min", "2 tasks for today": "Call, Later"}
+    tasks.set_status(conn, t["id"], "done", NOW)
+    assert "Call" not in got()
+    # A day before the exam, then again shortly before it starts, never both at once.
+    day_before = datetime(2027, 2, 3, 20, 0)
+    assert got(day_before)["CSE 341 Midterm"] == "Starts tomorrow at 7:00 PM"
+    keys = [[r["key"] for r in reminders.due_now(conn, n)["reminders"] if r["key"].startswith("exam")]
+            for n in (day_before, datetime(2027, 2, 4, 18, 55), datetime(2027, 2, 4, 19, 0))]
+    assert [len(k) for k in keys] == [1, 1, 0] and keys[0] != keys[1]
+    U.set_prefs(conn, {"remind": False})
+    assert reminders.due_now(conn, NOW) == {"on": False, "reminders": []}
