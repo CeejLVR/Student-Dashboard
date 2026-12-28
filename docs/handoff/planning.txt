@@ -1,0 +1,27 @@
+PLANNING: where it stands (2026-12-28)
+Branch claude/project-thread-5vy4yh, PR against claude/project-thread-w5rffs (the hub branch).
+All code is in features/planner/. Tests: tests/test_planner.py.
+
+BUILT AND WORKING
+- Tasks: one-line add with live preview, steps, repeats, priorities, tags, undo, "break into steps" for assignments.
+- Projects: board with drag, templates that plan back from a due date, "no next step" warning.
+- Calendar: day, week, month. Classes, breaks, events, time blocks, Tracker deadlines, study sessions.
+- Other calendars: read-only from an .ics link or file.
+- Plan my day: suggests time blocks around classes and events. No AI.
+- Habits (streaks, rest days), Goals (milestones, number, tasks), Weekly review with a six-week workload.
+- Today cards, Ctrl+K actions, "task" and "event" capture, search, agent tools, demo data.
+
+FILES
+quickadd.py line parser   recur.py repeat rules   tasks.py, projects.py plain functions other code may call
+calendar.py feed, classes, blocks, feeds, plan_day   ics.py calendar reader   habits.py goals.py review.py
+routes.py URLs under /api/planner   web/board.js tasks+projects   web/calendar.js   web/life.js habits, goals, review
+
+NOT DONE / IDEAS
+- No screen yet for planning hours, longest block or Sunday week start. The API exists: POST /api/planner/prefs
+  {"day_start":"09:00","day_end":"21:00","max_block":90,"break_min":10,"week_start":0 or 6}.
+- Classes can be added and deleted, not edited, in the page (the API can edit: POST /api/planner/classes/<id>).
+- Blocks move by dragging, but resizing needs the form. No touch dragging.
+- A task can't be dragged from a list onto the calendar.
+- Reminders or notifications: none.
+- Not tested with a real Google or UB Learns calendar link, or on Windows. Only made-up .ics text was used.
+- Time guesses for assignments with no estimate are fixed numbers (GUESS_MIN in calendar.py).
