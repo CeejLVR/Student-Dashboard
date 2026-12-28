@@ -19,6 +19,7 @@ from common.db import connect, get_or_create_course
 from common.features import Feature, NotFound, Response, match_all
 from features.library import classify, clip, handwriting, importer, watch
 from features.library.convert import SUPPORTED, ConvertError
+from ingest.chunking import LIGATURES
 from features.library.schema import FTS, SCHEMA
 
 feature = Feature("library", title="Library", icon="library", schema=SCHEMA, optional_schema=FTS, files=["library"])
@@ -277,7 +278,7 @@ def page_words(ctx, id, page):
         out = []
         for x0, y0, x1, y1, text, block, line, _ in p.get_text("words"):
             r = pymupdf.Rect(x0, y0, x1, y1) * m
-            out.append([round(r.x0 / w, 5), round(r.y0 / h, 5), round(r.x1 / w, 5), round(r.y1 / h, 5), text, block * 1000 + line])
+            out.append([round(r.x0 / w, 5), round(r.y0 / h, 5), round(r.x1 / w, 5), round(r.y1 / h, 5), text.translate(LIGATURES), block * 1000 + line])
     return {"words": out}
 
 
@@ -291,6 +292,34 @@ def find(ctx, id):
         if at >= 0:
             hits.append({"page": n, "count": flat.lower().count(q), "snippet": flat[max(0, at - 50):at + len(q) + 70]})
     return {"hits": hits}
+
+
+@feature.get("items/<int:id>/related")
+def related(ctx, id):
+    """Pages in other files that share this page's distinctive words. Local keyword match, no AI."""
+    from collections import Counter
+
+    from ask.search import keyword_search, snippet
+
+    page = int(ctx.query.get("page", 1))
+    counts = Counter(classify.words(dict(importer.page_texts(ctx.conn, id)).get(page, "")))
+    terms = [w for w, _ in counts.most_common(25)]
+    if len(terms) < 3:
+        return {"pages": []}
+    out, seen = [], {id}
+    for row, _ in keyword_search(ctx.conn, " ".join(terms), None, 60):
+        r = ctx.conn.execute("SELECT c.item_id, f.title FROM chunks c LEFT JOIN lib_files f ON f.item_id = c.item_id WHERE c.id = ?",
+                             (row["id"],)).fetchone()
+        text = set(classify.words(row["text"]))
+        shared = [t for t in terms if t in text]
+        if r["item_id"] in seen or len(shared) < 3:
+            continue
+        seen.add(r["item_id"])
+        out.append({"item_id": r["item_id"], "page": row["page"] or 1, "title": r["title"] or Path(row["path"]).stem,
+                    "course": row["course"], "shared": shared[:5], "snippet": snippet(row["text"], shared, 140)})
+        if len(out) == 6:
+            break
+    return {"pages": out}
 
 
 @feature.get("items/<int:id>/original")

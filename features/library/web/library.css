@@ -44,3 +44,4 @@
 @media (hover: hover) { .lib-pick, .lib-more { opacity: 0; transition: opacity .12s; } .lib-card:hover .lib-pick, .lib-card:hover .lib-more, .lib-card.on .lib-pick, .lib-pick:focus-within, .lib-more:focus-visible { opacity: 1; } }
 @media (max-width: 899px) { .rd-title { flex: 1 0 calc(100% - 60px); } .rd-title .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .rd-pages.night .rd-pg { background: #111; } .rd-pages.night .rd-pg img { filter: invert(.92) hue-rotate(180deg); } .rd-pages.night .rd-hl { mix-blend-mode: screen; }
+.rd-side .tabs { gap: 4px; } a.rd-row { color: var(--ink); } a.rd-row:hover { text-decoration: none; }

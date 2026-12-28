@@ -7,7 +7,13 @@ import re
 _WS = re.compile(r"[ \t\f\v]+")
 
 
+# PDFs often store "fi", "ffi" and so on as one joined character, which would hide "office" from search.
+LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl",
+                           "\ufb05": "st", "\ufb06": "st"})
+
+
 def clean(text: str) -> str:
+    text = text.translate(LIGATURES)
     lines = [_WS.sub(" ", ln).strip() for ln in text.replace("\r", "").split("\n")]
     text = "\n".join(lines)
     text = re.sub(r"-\n(?=[a-z])", "", text)  # re-join words hyphenated across lines

@@ -9,6 +9,7 @@ WORKS (tested here on Linux, with sample files)
 - Reader: highlight, comment, mark an area, outline, find, zoom, page text editing, remembers your page.
 - Highlights are searchable, link back to the page and export as Markdown.
 - A highlight can become a flashcard or a note, with a link back to its page. Marked areas go in as pictures.
+- Related tab: pages in other files that share this page's wording.
 - Dark pages for night reading. iPhone .heic photos (needs requirements-optional.txt).
 - Save web pages by address or bookmarklet. Reading list, tags, collections, "Continue reading" on Today.
 

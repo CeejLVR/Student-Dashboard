@@ -21,6 +21,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ingest.chunking import LIGATURES
+
 CODE = {".py", ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".js", ".ts", ".v", ".sv", ".vhd", ".vhdl", ".s", ".asm",
         ".m", ".sql", ".sh", ".json", ".toml", ".yaml", ".yml", ".csv", ".tex", ".r", ".rs", ".go"}
 TEXT = {".txt", ".log"}
@@ -123,7 +125,7 @@ def _read_pdf(path: Path, kind: str, view: Path | None, converter: str) -> Conve
     with pymupdf.open(path) as doc:
         if doc.needs_pass:
             raise ConvertError("is password-protected. Save a copy without the password and add that")
-        pages = [Page(p.get_text("text", sort=True).replace("\xa0", " ")) for p in doc]
+        pages = [Page(p.get_text("text", sort=True).replace("\xa0", " ").translate(LIGATURES)) for p in doc]
         meta = doc.metadata or {}
         toc = [[lvl, t[:200], pg] for lvl, t, pg in doc.get_toc(simple=True) if pg >= 1][:500]
     for p in pages:
