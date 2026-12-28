@@ -5,9 +5,10 @@ replaces the old entry and the old one is kept, so you can see what was believed
 """
 from __future__ import annotations
 
+import json
 import re
 
-from agents.db import clean, no_secrets, now, score, words
+from features.agents.db import clean, no_secrets, now, score, words
 
 KINDS = ("fact", "preference", "decision", "lesson")
 ABOUT = re.compile(r"^(project|folder|course):\d+$")
@@ -127,8 +128,8 @@ def forget(conn, memory_id: int, commit: bool = True) -> dict:
     for i in ids:
         conn.execute("DELETE FROM agent_memory WHERE id = ?", (i,))
     # The change log keeps that something was remembered, but not the words.
-    for c in conn.execute("SELECT id, result FROM agent_changes WHERE action LIKE 'memory.%' AND result IS NOT NULL").fetchall():
-        if any(f'"id": {i},' in c["result"] for i in ids):
+    for c in conn.execute("SELECT id, result FROM agent_changes WHERE result LIKE '%agent_memory%'").fetchall():
+        if any(r["table"] == "agent_memory" and r["id"] in ids for r in json.loads(c["result"])):
             conn.execute("UPDATE agent_changes SET summary = 'Remembered something you later deleted', payload = '{}', "
                          "result = NULL WHERE id = ?", (c["id"],))
     if commit:

@@ -106,18 +106,6 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def ensure(conn: sqlite3.Connection) -> None:
-    """Create the tables and the starter agents and skills once per database."""
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'agent_runs'").fetchone() is None:
-        conn.executescript(SCHEMA)
-    if conn.execute("SELECT 1 FROM meta WHERE key = 'agents_seeded'").fetchone() is None:
-        from agents import starter
-
-        starter.seed(conn)
-        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('agents_seeded', '1')")
-        conn.commit()
-
-
 # ---------------------------------------------------------------- small shared helpers
 
 STOP = set("a an and are as at be by can do does for from how i in is it of on or the that this to was what when "

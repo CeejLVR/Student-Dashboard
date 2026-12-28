@@ -5,22 +5,36 @@ import json
 import re
 import sqlite3
 
-from agents.db import clean, now
+from features.agents.db import clean, now
 from common import cloud
+from common import features as mods
 
 LEVELS = ("off", "read", "suggest", "write")
-# area -> (label, highest level it can be given)
-AREAS = {
-    "courses": ("Course files and deadlines", "read"),
-    "grades": ("Grades and scores", "read"),
-    "notes": ("Notes", "write"),
-    "projects": ("Projects, tasks and hand-offs", "write"),
-    "memory": ("Memory", "write"),
+# Areas that are always there: area -> (label, highest level it can be given, level for a new agent)
+CORE_AREAS = {
+    "courses": ("Course files and deadlines", "read", "read"),
+    "grades": ("Grades and scores", "read", "off"),
+    "memory": ("Memory", "write", "read"),
+    "folders": ("Project folders and hand-offs", "write", "read"),
     # Skills are instructions other agents follow, so an agent can only ever suggest one.
-    "skills": ("Skills", "suggest"),
+    "skills": ("Skills", "suggest", "read"),
 }
-DEFAULT_ACCESS = {"courses": "read", "grades": "off", "notes": "read", "projects": "read", "memory": "read",
-                  "skills": "read"}
+PRIVATE = ("money", "budget", "finance", "journal")  # features a new agent can't see until you allow it
+
+
+def areas() -> dict:
+    """The core areas plus one for every feature that offers agents something."""
+    out = dict(CORE_AREAS)
+    for f in mods.features().values():
+        if f.id in ("agents", "hub") or not (f.tools or f.search_fn):
+            continue
+        top = "write" if any(t.writes for t in f.tools) else "read"
+        out[f.id] = (f.title, top, "off" if f.id in PRIVATE else "read")
+    return out
+
+
+def default_access() -> dict:
+    return {area: a[2] for area, a in areas().items()}
 
 
 class Denied(Exception):
@@ -30,12 +44,12 @@ class Denied(Exception):
 def clean_access(value) -> dict:
     if not isinstance(value, dict):
         raise ValueError("access must be an object")
-    out = dict(DEFAULT_ACCESS)
+    out, known = default_access(), areas()
     for area, level in value.items():
-        if area not in AREAS:
-            raise ValueError(f"unknown area: {area}")
-        if level not in LEVELS or LEVELS.index(level) > LEVELS.index(AREAS[area][1]):
-            raise ValueError(f"{AREAS[area][0]} can't be set to {level}")
+        if area not in known:
+            continue  # a feature that isn't installed right now
+        if level not in LEVELS or LEVELS.index(level) > LEVELS.index(known[area][1]):
+            raise ValueError(f"{known[area][0]} can't be set to {level}")
         out[area] = level
     return out
 
@@ -46,7 +60,7 @@ def slug(name: str) -> str:
 
 def _row(r: sqlite3.Row) -> dict:
     d = dict(r)
-    d["access"] = {**DEFAULT_ACCESS, **json.loads(r["access"])}
+    d["access"] = {**default_access(), **json.loads(r["access"])}
     d["skills"] = json.loads(r["skills"])
     d["enabled"] = bool(r["enabled"])
     return d
@@ -65,7 +79,7 @@ def get(conn, agent_id: int) -> dict:
 
 def save(conn, body: dict, agent_id: int | None = None) -> dict:
     old = get(conn, agent_id) if agent_id else {"purpose": "", "instructions": "", "kind": "resident",
-                                                "runs_on": "cloud", "access": DEFAULT_ACCESS, "skills": [],
+                                                "runs_on": "cloud", "access": default_access(), "skills": [],
                                                 "enabled": True, "name": ""}
     new = {**old, **{k: body[k] for k in ("name", "purpose", "instructions", "kind", "runs_on", "access", "skills",
                                           "enabled") if k in body}}
@@ -116,7 +130,7 @@ def connect_as(conn, key: str) -> dict:
     if r is None:
         conn.execute("INSERT OR IGNORE INTO agents(key, name, purpose, kind, access, created_at) VALUES (?,?,?,?,?,?)",
                      (key, key.replace("-", " ").title(), "Connected on its own. Check what it may do.", "connected",
-                      json.dumps(DEFAULT_ACCESS), now()))
+                      json.dumps(default_access()), now()))
         conn.commit()
         r = conn.execute("SELECT * FROM agents WHERE key = ?", (key,)).fetchone()
     return _row(r)
@@ -138,5 +152,5 @@ def can(agent: dict, area: str, level: str = "read") -> bool:
 def need(agent: dict, area: str, level: str = "read") -> None:
     if not can(agent, area, level):
         verb = "read" if level == "read" else "change"
-        raise Denied(f"{agent['name']} isn't allowed to {verb} {AREAS[area][0].lower()}. "
+        raise Denied(f"{agent['name']} isn't allowed to {verb} {areas()[area][0].lower()}. "
                      "The user can allow it on the Agents page in Study Hub.")
