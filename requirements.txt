@@ -10,3 +10,8 @@ google-auth-httplib2==0.4.4
 # docling
 # Optional, only for the API-key cloud provider or fallback (default provider is Claude Code):
 # anthropic
+# Library imports: PowerPoint, Word, Markdown, web pages (Supernote: requirements-optional.txt)
+python-pptx==1.0.2
+mammoth==1.13.1
+markdown-it-py==4.4.0
+trafilatura==2.4.0

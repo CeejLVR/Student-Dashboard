@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-19.
+Updated 2026-12-28.
 
 | Phase | State |
 | --- | --- |
@@ -10,6 +10,24 @@ Updated 2026-12-19.
 | 4. Supernote | Not started (transcripts table exists, with user_edited flag) |
 | 5. Study | Not started (tables exist) |
 | 6. Audio | Not started (chunks have ts_start/ts_end) |
+
+## Second brain build (2026-12-28)
+
+Hub, done: feature modules (docs/feature-modules.md), Ctrl+K palette, quick capture (Alt+C), search across
+everything, arrangeable Today widgets, grouped navigation, backup/restore/export, Windows launcher.
+Tested on Linux with Chromium at desktop and phone widths; the .bat files have not been run on Windows yet.
+Feature modules: see "Features combined" below. Per-part hand-off notes: docs/handoff/*.txt.
+
+### Features combined
+
+| Feature | State |
+| --- | --- |
+| Agents and memory (PR 6) | Combined |
+| Library: imports, reader, highlights, clips, reading list (PR 7) | Combined |
+| Notes and inbox (PR 8) | Combined |
+| Planner: tasks, projects, calendar, habits, goals, review (PR 9) | Combined |
+| Study: flashcards, quizzes, timer, planner | Not combined yet |
+| Tools: calculators, launcher, money, internships, grades | Not combined yet |
 
 ## Dashboard (front end)
 

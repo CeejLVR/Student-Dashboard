@@ -133,6 +133,8 @@ def tracker(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
                             e.calendar_event_id, e.category, e.source, e.duration_min, co.id AS course_id, co.name AS course, co.code
                             FROM exams e JOIN courses co ON co.id = e.course_id
                             WHERE e.course_id = ? ORDER BY e.exam_at""", (c["id"],)).fetchall()
+        if c["name"] == "General" and not (a or e):
+            continue  # where the library keeps files that aren't for a course
         items = sorted([_deadline(r, now) for r in [*a, *e]], key=lambda d: d["at"] or "")
         out.append({**c, "items": items, "categories": store.categories(conn, c["id"])})
     return {"courses": out, "statuses": STATUSES, "kinds": store.KINDS, "policy_levels": store.POLICY_LEVELS,

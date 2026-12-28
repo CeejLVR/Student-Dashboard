@@ -11,6 +11,7 @@
   python cli.py syllabus --apply 3 [--file reviewed.json]                   save a reviewed draft
   python cli.py calendar auth                one-time Google sign-in (opens the browser)
   python cli.py calendar sync --dry-run | --test | --real
+  python cli.py mcp --agent claude-code      connection for an agent (see docs/agents.md)
 """
 from __future__ import annotations
 
@@ -102,8 +103,11 @@ def cmd_demo(conn, cfg, args) -> None:
 
 
 def cmd_serve(conn, cfg, args) -> None:
-    from web.server import serve
+    from web.server import already_running, serve
 
+    if already_running(f"http://127.0.0.1:{args.port}"):  # don't rebuild the demo under a running copy
+        serve(cfg, host=args.host, port=args.port, open_browser=args.open)
+        return
     if args.demo:
         from web.sample import build_demo
 
@@ -167,6 +171,12 @@ def cmd_calendar(conn, cfg, args) -> None:
         print(f"  ! {e}")
 
 
+def cmd_mcp(conn, cfg, args) -> None:
+    from features.agents.mcp_server import serve
+
+    serve(cfg, args.agent, args.run)
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Study Hub: local course-material search")
     p.add_argument("--config", type=Path, help="settings file (default config/settings.toml)")
@@ -204,15 +214,21 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--test", action="store_true", help="sync to the throwaway test calendar")
     g.add_argument("--real", action="store_true", help="sync to the School calendar")
     s.add_argument("--skip-test-check", action="store_true", help=argparse.SUPPRESS)
+    s = sub.add_parser("mcp", help="connect an agent such as Claude Code (it starts this itself)")
+    s.add_argument("--agent", default="claude-code", help="the agent's short name on the Agents page")
+    s.add_argument("--data-dir", help="use this data folder instead of the configured one")
+    s.add_argument("--run", type=int, help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles/pipes default to cp1252
 
     cfg = load_config(args.config)
+    if getattr(args, "data_dir", None):
+        cfg["paths"]["data_dir"] = args.data_dir
     conn = connect(cfg["paths"]["data_dir"])
     {"status": cmd_status, "ingest": cmd_ingest, "embed": cmd_embed,
      "search": cmd_search, "demo": cmd_demo, "serve": cmd_serve, "syllabus": cmd_syllabus,
-     "calendar": cmd_calendar}[args.cmd](conn, cfg, args)
+     "calendar": cmd_calendar, "mcp": cmd_mcp}[args.cmd](conn, cfg, args)
 
 
 if __name__ == "__main__":

@@ -44,7 +44,8 @@ const PAGES = {};
 const DEFAULTS = {
   theme: "system", accent: "", density: "comfortable", text: "m", radius: "round", nav: "full", side: "left",
   width: "normal", motion: "on", name: "Christian", startPage: "today",
-  tabs: ["today", "search", "tracker", "chat", "study", "library"], hidden: [],
+  tabs: ["today", "search", "tasks", "calendar", "tracker", "projects", "habits", "goals", "review", "study",
+    "notes", "inbox", "library", "agents", "chat"], hidden: [], // pages not named here follow in the order they load
   bar: ["today", "tracker", "study", "search"], // phone bottom bar; everything else is under More
   closed: [],     // sidebar groups folded shut
   widgets: null,  // Today layout [{ id, size }]; null = the default layout
@@ -142,7 +143,7 @@ async function loadServerSettings() {
   } catch { /* offline or old server: keep the local copy */ }
   applySettings();
 }
-const visibleTabs = () => settings.tabs.filter((t) => PAGES[t] && !settings.hidden.includes(t));
+const visibleTabs = () => settings.tabs.filter((t) => PAGES[t] && PAGES[t].nav !== false && !settings.hidden.includes(t));
 const startPage = () => (visibleTabs().includes(settings.startPage) ? settings.startPage : "today");
 const hashPath = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
 const currentPage = () => (PAGES[hashPath()[0]] ? hashPath()[0] : startPage());
@@ -188,8 +189,9 @@ const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 /* ---------- Courses and colours */
 function setCourses(list) {
   state.courses = list;
-  list.forEach((c, i) => {
-    state.colors[c.name] = settings.courseColors[c.name] || `var(--c${(i % 4) + 1})`;
+  let i = 0; // "General" holds files that aren't for a course, so it doesn't use up a colour
+  list.forEach((c) => {
+    state.colors[c.name] = settings.courseColors[c.name] || (c.name === "General" ? "var(--c5)" : `var(--c${(i++ % 4) + 1})`);
     state.colors[c.code] = state.colors[c.name];
   });
 }
@@ -812,7 +814,7 @@ async function renderSettings(view) {
       <span class="sb" style="background:var(--surface)"><i style="background:var(--accent)"></i><i style="background:var(--ink-3)"></i><i style="background:var(--ink-3)"></i></span>
       <span class="mn"><b style="background:var(--surface);border:1px solid var(--line)"></b><span><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i></span>
       <span><i style="background:var(--ink-3);opacity:.4"></i><i style="background:var(--accent)"></i></span></span></span>`;
-  const tabs = settings.tabs.filter((t) => PAGES[t]);
+  const tabs = settings.tabs.filter((t) => PAGES[t] && PAGES[t].nav !== false);
   view.innerHTML = `
     <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1></div>
       <span class="saved" id="saved-at">${state.savedAt ? `${icon("check")}Saved to your Study Hub database` : "Changes save automatically"}</span></div>
