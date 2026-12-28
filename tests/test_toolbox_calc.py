@@ -14,7 +14,8 @@ pytestmark = pytest.mark.skipif(not NODE, reason="node is not installed")
 
 
 def test_engine_against_known_answers():
-    r = subprocess.run([NODE, "--test", str(ROOT / "tests" / "toolbox_calc.test.cjs")], capture_output=True, text=True,
+    r = subprocess.run([NODE, "--test", str(ROOT / "tests" / "toolbox_calc.test.cjs"),
+                        str(ROOT / "tests" / "toolbox_mips.test.cjs")], capture_output=True, text=True,
                        encoding="utf-8")
     assert r.returncode == 0, r.stdout[-4000:]
 

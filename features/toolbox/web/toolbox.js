@@ -1,5 +1,6 @@
 // Toolbox page: nine calculators that update as you type. All maths is in calc.js.
 import "./calc.js";
+import "./mips.js";
 const T = globalThis.ToolCalc;
 const { esc, api, post, toast, $ } = Hub;
 
@@ -208,6 +209,17 @@ function cache(el) {
   live(el, "cpu", (v) => { const r = T.cpuTime({ instructions: val(v.i, "instructions"), cpi: val(v.c, "CPI"), hz: val(v.f, "clock") }); return kv([["Time", eng(r.seconds, "s")], ["Cycles", eng(r.cycles, "")], ["MIPS", T.fmtNum(r.mips, 6)]]); });
 }
 
+/* ---------- MIPS */
+function mips(el) {
+  const M = globalThis.Mips;
+  el.innerHTML = card("mips", "MIPS instruction and machine code", `<div class="tb-wide">${inp("x", "Instruction, or 32 bits as 0x or 0b", "add $t0, $t1, $t2", "lw $t0, 8($sp) or 0x8FA80008")}</div>`, "Works both ways. Branches take an offset in instructions from the next one; jumps take a byte address.") + `<p class="small muted">Supports ${M.names.join(", ")}.</p>`;
+  live(el, "mips", (v) => {
+    const s = v.x.replace(/[\s_]/g, ""), code = /^(0x[0-9a-f]{1,8}|0b[01]{1,32})$/i.test(s), w = code ? Number(s) : M.assemble(v.x), r = M.disassemble(w);
+    return `<div class="tb-scroll"><table class="tb-table mono"><tr>${r.fields.map((f) => `<th>${f.name} (${f.bits.length})</th>`).join("")}</tr><tr>${r.fields.map((f) => `<td>${f.bits}</td>`).join("")}</tr><tr>${r.fields.map((f) => `<td class="muted">${esc(f.note)}</td>`).join("")}</tr></table></div>`
+      + kv([["Instruction", r.text, `${r.type}-type`], ["Hex", `0x${w.toString(16).toUpperCase().padStart(8, "0")}`], ["Binary", w.toString(2).padStart(32, "0").match(/.{4}/g).join(" ")]]);
+  });
+}
+
 /* ---------- Equations */
 function equations(el) {
   const names = ["x", "y", "z", "u", "v", "w"];
@@ -271,7 +283,7 @@ function plot(el) {
   });
 }
 
-const TABS = [["calculator", "Calculator", calculator], ["plot", "Plot", plot], ["numbers", "Numbers", numbers], ["float", "Floating point", floats], ["logic", "Logic and K-maps", logic], ["circuits", "Circuits", circuits], ["resistors", "Resistors", resistors], ["cache", "Cache and CPU", cache], ["equations", "Equations", equations], ["units", "Units", units]];
+const TABS = [["calculator", "Calculator", calculator], ["plot", "Plot", plot], ["numbers", "Numbers", numbers], ["float", "Floating point", floats], ["logic", "Logic and K-maps", logic], ["circuits", "Circuits", circuits], ["resistors", "Resistors", resistors], ["cache", "Cache and CPU", cache], ["mips", "MIPS", mips], ["equations", "Equations", equations], ["units", "Units", units]];
 
 /* "5 km to mi" */
 const ALL = Object.entries(T.UNITS).flatMap(([k, u]) => Object.keys(u).map((n) => [n, k]));
@@ -300,7 +312,7 @@ Hub.feature("toolbox", {
       el.innerHTML = `<div class="card-pad"><input class="input mono" placeholder="10k || 4.7k" aria-label="Calculate" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="tb-preview mono" aria-live="polite"></div></div>`;
       $("input", el).addEventListener("input", (e) => { const o = $(".tb-preview", el); if (!e.target.value.trim()) { o.textContent = ""; return; } try { o.textContent = `= ${showValue(T.evaluate(e.target.value, { deg, vars }).value)}`; } catch (x) { o.textContent = x.message; } });
     } }],
-  actions: TABS.map(([id, title]) => ({ id: `toolbox.${id}`, title: `Toolbox: ${title}`, icon: "calc", keywords: { plot: "graph function bode roots zeros", numbers: "binary hex octal twos complement alu", float: "ieee 754 mantissa", logic: "truth table karnaugh boolean minterm", circuits: "ohm divider led rc rlc 555 op-amp", resistors: "color code smd capacitor", cache: "amat amdahl cpi", equations: "matrix nodal mesh solve", units: "convert", calculator: "scientific phasor complex" }[id], run: () => Hub.go(`#/toolbox/${id}`) })),
+  actions: TABS.map(([id, title]) => ({ id: `toolbox.${id}`, title: `Toolbox: ${title}`, icon: "calc", keywords: { mips: "assembly instruction encode decode machine code", plot: "graph function bode roots zeros", numbers: "binary hex octal twos complement alu", float: "ieee 754 mantissa", logic: "truth table karnaugh boolean minterm", circuits: "ohm divider led rc rlc 555 op-amp", resistors: "color code smd capacitor", cache: "amat amdahl cpi", equations: "matrix nodal mesh solve", units: "convert", calculator: "scientific phasor complex" }[id], run: () => Hub.go(`#/toolbox/${id}`) })),
   palette(q) {
     const text = q.trim(), forced = text.startsWith("="), copy = (v) => async () => { try { await navigator.clipboard.writeText(v); toast(`Copied ${v}`); } catch { Hub.go("#/toolbox"); } };
     const u = !forced && unitAnswer(text);

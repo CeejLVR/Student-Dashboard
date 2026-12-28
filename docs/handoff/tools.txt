@@ -2,7 +2,7 @@ EVERYDAY AND ENGINEERING TOOLS: WHERE THIS LEFT OFF
 Branch: claude/project-thread-cde9zb (pull request into claude/project-thread-w5rffs)
 
 DONE
-- features/toolbox: calculator with history, number bases and ALU flags, function plotter, IEEE 754, truth tables and K-maps,
+- features/toolbox: calculator with history, number bases and ALU flags, function plotter, MIPS encode and decode, IEEE 754, truth tables and K-maps,
   circuits, resistor codes, cache and CPU, linear equations, units. Engine: web/calc.js (tests run it in node).
 - features/reference: formula sheet (LaTeX drawn with web/tex.js) and code snippets, both with starter content.
 - features/grades: GPA, what-if scores (saved), needed averages, target GPA. Reads the Tracker, never writes to it.
