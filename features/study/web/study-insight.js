@@ -78,6 +78,7 @@ export async function examsTab(el) {
 
 /* ---------- Statistics. One colour per chart; every mark has a hover label and the numbers are in text too. */
 function columns(rows, label, unit) {
+  if (!rows.some((r) => r.v)) return `<div class="faint small st-gap">Nothing to show for these two weeks yet.</div>`;
   const max = Math.max(1, ...rows.map((r) => r.v));
   return `<div class="st-cols" role="img" aria-label="${esc(label)}">${rows.map((r, i) => `<div class="st-col" data-tip="${esc(`${fmtDay(parse(r.day))}: ${unit(r.v)}`)}"><span class="faint">${r.v === max && r.v > 0 ? esc(unit(r.v)) : ""}</span><i style="height:${r.v ? Math.max(3, r.v / max * 100) : 0}%"></i><small>${i % 2 ? "" : parse(r.day).getDate()}</small></div>`).join("")}</div>`;
 }
