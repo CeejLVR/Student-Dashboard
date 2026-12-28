@@ -14,7 +14,6 @@ NOT DONE
 - Launching a local program that has no app link (only addresses such as vscode:// work).
   It needs a "this computer only" check in the server first, or anyone on the network could start programs.
 - CSV import guesses the columns; it has only been tried on made-up bank files.
-- Grades: the what-if scores you type are kept until the page is reloaded, not saved.
 
 HOW TO CHECK
 - python -m pytest tests/test_everyday_tools.py tests/test_toolbox_calc.py

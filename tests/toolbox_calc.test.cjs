@@ -81,6 +81,17 @@ test("complex numbers and phasors", () => {
   const z = T.evaluate("10∠30 / 2∠-15").value; near(Math.hypot(z.re, z.im), 5); near(Math.atan2(z.im, z.re) * 180 / Math.PI, 45);
   const e = T.evaluate("exp(j*pi)").value; near(e.re, -1);
 });
+test("plot sampling finds zeros and splits at poles", () => {
+  const near1 = (a, b) => assert.deepEqual(a.map((x) => +x.toFixed(6)), b);
+  near1(T.samplePlot("x^2-2", { x0: -5, x1: 5 }).roots, [-1.414214, 1.414214]);
+  near1(T.samplePlot("x", { x0: -1, x1: 1 }).roots, [0]);
+  near1(T.samplePlot("sin(x)", { x0: 0, x1: 7 }).roots, [0, 3.141593, 6.283185]);
+  const p = T.samplePlot("1/(x-0.123)", { x0: -5, x1: 5 }); assert.equal(p.roots.length, 0); assert.equal(p.segments.length, 2);
+  assert.equal(T.samplePlot("ln(x)", { x0: -1, x1: 2 }).segments.length, 1);
+  assert.throws(() => T.samplePlot("foo(x)", { x0: 0, x1: 1 }), /not defined/);
+  near(T.samplePlot("db(1/(1+j*x/1k))", { x0: 1000, x1: 1e5, log: true }).segments[0][0][1], -3.0102999566);
+  assert.deepEqual(T.ticks(0, 10, 5), [0, 2, 4, 6, 8, 10]);
+});
 test("linear systems", () => {
   const x = T.solveLinear([[2, 1, -1], [-3, -1, 2], [-2, 1, 2]], [8, -11, -3]).map((v) => v.re);
   [2, 3, -1].forEach((v, i) => near(x[i], v));

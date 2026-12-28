@@ -244,7 +244,34 @@ function units(el) {
   el.onclick = pick;
 }
 
-const TABS = [["calculator", "Calculator", calculator], ["numbers", "Numbers", numbers], ["float", "Floating point", floats], ["logic", "Logic and K-maps", logic], ["circuits", "Circuits", circuits], ["resistors", "Resistors", resistors], ["cache", "Cache and CPU", cache], ["equations", "Equations", equations], ["units", "Units", units]];
+/* ---------- Plot */
+function plot(el) {
+  el.innerHTML = card("plot", "Plot functions of x", `<div class="tb-wide">${inp("f", "Functions, separated by ;", "sin(x); x/4", "x^2 - 2; exp(-x)")}</div>` + inp("a", "x from", "-10") + inp("b", "x to", "10") + inp("lo", "y from, optional", "") + inp("hi", "y to, optional", "") + sel("s", "x axis", [["lin", "Linear"], ["log", "Log"]], "lin") + sel("d", "Angles", [["rad", "Radians"], ["deg", "Degrees"]], "rad"), "Point at the graph to read values. For a Bode plot use db(...) with a log axis, for example db(1/(1+j*x/1k)) from 10 to 100k.");
+  live(el, "plot", (v) => {
+    const W = 760, H = 400, L = 62, B = 30, num = (s) => T.evaluate(s, { vars }).value.re, x0 = num(v.a), x1 = num(v.b), log = v.s === "log";
+    const fs = v.f.split(";").map((s) => s.trim()).filter(Boolean).slice(0, 4), ps = fs.map((f) => T.samplePlot(f.replace(/^y\s*=/, ""), { x0, x1, log, deg: v.d === "deg", vars }));
+    if (!ps.length) throw new Error("Enter a function of x");
+    let lo = Math.min(...ps.map((p) => p.lo)), hi = Math.max(...ps.map((p) => p.hi)); const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.1 || 1; lo = v.lo ? num(v.lo) : lo - pad; hi = v.hi ? num(v.hi) : hi + pad;
+    if (!(hi > lo)) throw new Error("The y range is empty");
+    const lg = Math.log10, X = (x) => L + (W - L - 10) * (log ? lg(x / x0) / lg(x1 / x0) : (x - x0) / (x1 - x0)), Y = (y) => 8 + (H - B - 8) * (1 - (Math.max(lo - (hi - lo), Math.min(hi + (hi - lo), y)) - lo) / (hi - lo)), f = (n) => n.toFixed(1), lab = (n) => (n && (Math.abs(n) >= 1e4 || Math.abs(n) < 1e-3) ? T.fmtEng(n, 3) : T.fmtNum(n, 4));
+    const xt = log ? Array.from({ length: Math.floor(lg(x1) + 1e-9) - Math.ceil(lg(x0) - 1e-9) + 1 }, (_, k) => 10 ** (Math.ceil(lg(x0) - 1e-9) + k)) : T.ticks(x0, x1, 8);
+    plot.now = { ps, X, x0, x1, log, L, W, fs };
+    return `<svg class="tb-plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="Graph of ${esc(fs.join(" and "))}"><defs><clipPath id="tb-clip"><rect x="${L}" y="8" width="${W - L - 10}" height="${H - B - 8}"/></clipPath></defs>
+      ${xt.map((t) => `<path class="g ${t === 0 ? "z" : ""}" d="M${f(X(t))} 8V${H - B}"/><text x="${f(X(t))}" y="${H - 10}" text-anchor="middle">${lab(t)}</text>`).join("")}${T.ticks(lo, hi, 6).map((t) => `<path class="g ${t === 0 ? "z" : ""}" d="M${L} ${f(Y(t))}H${W - 10}"/><text x="${L - 8}" y="${f(Y(t) + 4)}" text-anchor="end">${lab(t)}</text>`).join("")}
+      <g clip-path="url(#tb-clip)">${ps.map((p, i) => p.segments.map((s) => `<path class="l" style="stroke:var(--c${i + 1})" d="M${s.map((q) => `${f(X(q[0]))} ${f(Y(q[1]))}`).join("L")}"/>`).join("")).join("")}</g><path class="cur" d=""/></svg><div class="row wrap tb-read"></div>`
+      + kv(ps.map((p, i) => [`Zeros of ${fs[i]}`, p.roots.length ? p.roots.slice(0, 12).map((r) => T.fmtNum(r, 7)).join(", ") + (p.roots.length > 12 ? "…" : "") : "none in this range"]));
+  }, (out) => {
+    const svg = out.querySelector(".tb-plot"), read = out.querySelector(".tb-read"); if (!svg) return;
+    const show = (x) => { const { ps, fs } = plot.now; read.innerHTML = `${x == null ? "" : `<span class="chip">x = ${T.fmtNum(x, 5)}</span>`}${ps.map((p, i) => { const q = x == null ? null : p.segments.flat().reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a)); return `<span class="chip"><i class="dot" style="background:var(--c${i + 1})"></i>${esc(fs[i])}${q ? ` = ${T.fmtNum(q[1], 5)}` : ""}</span>`; }).join("")}`; };
+    show(null);
+    svg.addEventListener("pointermove", (e) => {
+      const { x0, x1, log, L, W } = plot.now, r = svg.getBoundingClientRect(), t = Math.min(1, Math.max(0, ((e.clientX - r.left) / r.width * W - L) / (W - L - 10))), k = Math.round(t * 600) / 600, x = log ? x0 * (x1 / x0) ** k : x0 + (x1 - x0) * k;
+      svg.querySelector(".cur").setAttribute("d", `M${plot.now.X(x)} 8V370`); show(x);
+    });
+  });
+}
+
+const TABS = [["calculator", "Calculator", calculator], ["plot", "Plot", plot], ["numbers", "Numbers", numbers], ["float", "Floating point", floats], ["logic", "Logic and K-maps", logic], ["circuits", "Circuits", circuits], ["resistors", "Resistors", resistors], ["cache", "Cache and CPU", cache], ["equations", "Equations", equations], ["units", "Units", units]];
 
 /* "5 km to mi" */
 const ALL = Object.entries(T.UNITS).flatMap(([k, u]) => Object.keys(u).map((n) => [n, k]));
@@ -273,7 +300,7 @@ Hub.feature("toolbox", {
       el.innerHTML = `<div class="card-pad"><input class="input mono" placeholder="10k || 4.7k" aria-label="Calculate" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="tb-preview mono" aria-live="polite"></div></div>`;
       $("input", el).addEventListener("input", (e) => { const o = $(".tb-preview", el); if (!e.target.value.trim()) { o.textContent = ""; return; } try { o.textContent = `= ${showValue(T.evaluate(e.target.value, { deg, vars }).value)}`; } catch (x) { o.textContent = x.message; } });
     } }],
-  actions: TABS.map(([id, title]) => ({ id: `toolbox.${id}`, title: `Toolbox: ${title}`, icon: "calc", keywords: { numbers: "binary hex octal twos complement alu", float: "ieee 754 mantissa", logic: "truth table karnaugh boolean minterm", circuits: "ohm divider led rc rlc 555 op-amp", resistors: "color code smd capacitor", cache: "amat amdahl cpi", equations: "matrix nodal mesh solve", units: "convert", calculator: "scientific phasor complex" }[id], run: () => Hub.go(`#/toolbox/${id}`) })),
+  actions: TABS.map(([id, title]) => ({ id: `toolbox.${id}`, title: `Toolbox: ${title}`, icon: "calc", keywords: { plot: "graph function bode roots zeros", numbers: "binary hex octal twos complement alu", float: "ieee 754 mantissa", logic: "truth table karnaugh boolean minterm", circuits: "ohm divider led rc rlc 555 op-amp", resistors: "color code smd capacitor", cache: "amat amdahl cpi", equations: "matrix nodal mesh solve", units: "convert", calculator: "scientific phasor complex" }[id], run: () => Hub.go(`#/toolbox/${id}`) })),
   palette(q) {
     const text = q.trim(), forced = text.startsWith("="), copy = (v) => async () => { try { await navigator.clipboard.writeText(v); toast(`Copied ${v}`); } catch { Hub.go("#/toolbox"); } };
     const u = !forced && unitAnswer(text);

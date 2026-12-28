@@ -110,5 +110,10 @@ def test_grades_reads_tracker_and_checks_cutoffs(ctx):
     call(ctx, "grades", "POST", "courses/1", {"credits": 4})
     c = call(ctx, "grades", "GET")["courses"][0]
     assert c["credits"] == 4 and c["items"][0]["score"] == 90 and c["cutoffs"] is None
+    call(ctx, "grades", "POST", "guesses", {"guesses": {"1:assignment:1": 88}})
+    d = call(ctx, "grades", "GET")
+    assert d["guesses"] == {"1:assignment:1": 88} and d["courses"][0]["items"][0]["score"] == 90
+    with pytest.raises(ValueError):
+        call(ctx, "grades", "POST", "guesses", {"guesses": {"x": 1}})
     with pytest.raises(ValueError):
         call(ctx, "grades", "POST", "courses/1", {"cutoffs": {k: 90 for k in ("A", "A-")}})

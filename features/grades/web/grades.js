@@ -2,7 +2,9 @@ import "/features/toolbox/calc.js";
 import { edit } from "/features/toolbox/forms.js";
 const T = globalThis.ToolCalc, { esc, api, post, toast, courseChip, dialog, dialogHead, field, $ } = Hub;
 const g2 = (x) => (x == null ? "–" : x.toFixed(3)), p1 = (x) => (x == null ? "–" : `${x.toFixed(1)}%`);
-const guesses = {};                                           // "course:type:id" -> typed score, kept until reload
+let guesses = {}, saving = null;                              // "course:type:id" -> what-if score, saved as you type
+const saveGuesses = () => { clearTimeout(saving); saving = setTimeout(() => { saving = null; post("/api/grades/guesses", { guesses }).catch((x) => toast(x.message)); }, 500); };
+const loadGuesses = (d) => { if (!saving) guesses = { ...d.guesses }; };
 const key = (c, it) => `${c.id}:${it.type}:${it.id}`;
 const project = (c, useGuess = true) => T.projectCourse(c.items.map((it) => ({ ...it, guess: useGuess && guesses[key(c, it)] !== undefined ? guesses[key(c, it)] : null })), c.categories, c.cutoffs || T.CUTOFFS);
 const termRows = (d, only = () => true) => d.courses.filter((c) => !c.finished && c.credits && only(c)).map((c) => ({ credits: c.credits, grade: project(c).letter })).filter((r) => r.grade);
@@ -21,10 +23,11 @@ const result = (c) => { const r = project(c); return `<div class="gr-res"><div><
 Hub.feature("grades", {
   icons: { cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5M22 9v6"/>' },
   pages: [{ id: "grades", title: "Grades and GPA", icon: "cap", group: "study", async render(el) {
-    const d = await api("/api/grades"), terms = [...new Set(d.past.map((p) => p.term))], live = d.courses.filter((c) => !c.finished);
+    const d = await api("/api/grades"); loadGuesses(d);
+    const terms = [...new Set(d.past.map((p) => p.term))], live = d.courses.filter((c) => !c.finished);
     el.innerHTML = `<div class="page-head"><h1>Grades and GPA</h1><button class="btn primary" id="add">Add finished course</button></div><div class="stats" id="sum"></div>
       <div class="grid cols-main"><div class="stack">${live.map((c) => `<section class="card card-pad gr-course" data-c="${c.id}"><div class="row wrap">${courseChip(c.code || c.name, c.name)}<b>${esc(c.name)}</b><span class="spacer"></span><button class="btn small" data-set="${c.id}">${c.credits ? `${c.credits} credits` : "Set credits"}</button></div><div class="gr-out"></div>
-        ${c.items.length ? `<details><summary>What if? Try scores</summary><div class="gr-items">${c.items.map((it) => `<label><span>${esc(it.title)} <small class="faint">${it.weight}%</small></span>${it.score != null ? `<b>${it.score}%</b>` : `<input class="input" type="number" inputmode="decimal" min="0" max="150" step="0.1" data-k="${key(c, it)}" value="${guesses[key(c, it)] ?? ""}" placeholder="score" aria-label="Guess for ${esc(it.title)}">`}</label>`).join("")}</div></details>` : `<p class="small muted">Add weighted assignments in the <a href="#/tracker">Tracker</a> to project this course.</p>`}</section>`).join("") || `<div class="card empty">Add this term's courses in the Tracker.</div>`}</div>
+        ${c.items.length ? `<details><summary>What if? Try scores</summary><button class="btn small" data-clear="${c.id}">Clear my guesses</button><div class="gr-items">${c.items.map((it) => `<label><span>${esc(it.title)} <small class="faint">${it.weight}%</small></span>${it.score != null ? `<b>${it.score}%</b>` : `<input class="input" type="number" inputmode="decimal" min="0" max="150" step="0.1" data-k="${key(c, it)}" value="${guesses[key(c, it)] ?? ""}" placeholder="score" aria-label="Guess for ${esc(it.title)}">`}</label>`).join("")}</div></details>` : `<p class="small muted">Add weighted assignments in the <a href="#/tracker">Tracker</a> to project this course.</p>`}</section>`).join("") || `<div class="card empty">Add this term's courses in the Tracker.</div>`}</div>
       <div class="stack"><section class="card card-pad"><h2>Reach a target GPA</h2><div class="grid2 gr-target">${field("Target GPA", `<input class="input" id="target" type="number" step="0.01" min="0" max="4" value="${d.target}">`)}${field("Credits still to take", `<input class="input" id="remain" type="number" min="1" step="1" value="${localStorage.getItem("grades.remain") || 60}">`)}</div><div id="need"></div></section>
       <section class="card card-pad"><h2>Finished courses</h2>${terms.map((t) => { const rows = d.past.filter((p) => p.term === t); return `<h3 class="gr-term">${esc(t || "No term")} <span class="faint">${g2(T.gpa(rows).gpa)}</span></h3>${rows.map((p) => `<button class="gr-past ${p.counts ? "" : "faint"}" data-past="${p.id}"><span><b>${esc(p.code)}</b> ${esc(p.title)}</span><span>${p.credits} cr</span><b>${p.grade}</b></button>`).join("")}`; }).join("") || `<p class="muted small">Add past courses for your overall GPA.</p>`}</section></div></div>
       <p class="small muted">Uses UB's quality points (A 4, A- 3.667, B+ 3.333 and so on). This is an estimate, so check HUB for your official GPA.</p>`;
@@ -37,13 +40,14 @@ Hub.feature("grades", {
     update();
     $("#add", el).addEventListener("click", () => pastForm({}, d));
     el.addEventListener("input", (e) => {
-      if (e.target.dataset.k) { if (e.target.value === "") delete guesses[e.target.dataset.k]; else guesses[e.target.dataset.k] = +e.target.value; }
+      if (e.target.dataset.k) { if (e.target.value === "") delete guesses[e.target.dataset.k]; else guesses[e.target.dataset.k] = Math.min(150, Math.max(0, +e.target.value)); saveGuesses(); }
       if (e.target.id === "remain") localStorage.setItem("grades.remain", e.target.value);
       update();
     });
     $("#target", el).addEventListener("change", (e) => post("/api/grades/target", { target: e.target.value }).catch((x) => toast(x.message)));
-    el.addEventListener("click", (e) => { const s = e.target.closest("[data-set]"), p = e.target.closest("[data-past]"); if (s) courseForm(d.courses.find((c) => c.id === +s.dataset.set)); if (p) pastForm(d.past.find((x) => x.id === +p.dataset.past), d); });
+    el.addEventListener("click", (e) => { const s = e.target.closest("[data-set]"), p = e.target.closest("[data-past]"); const w = e.target.closest("[data-clear]"); if (w) { for (const k of Object.keys(guesses)) if (k.startsWith(`${w.dataset.clear}:`)) delete guesses[k]; w.closest("details").querySelectorAll("[data-k]").forEach((i) => { i.value = ""; }); saveGuesses(); update(); }
+      if (s) courseForm(d.courses.find((c) => c.id === +s.dataset.set)); if (p) pastForm(d.past.find((x) => x.id === +p.dataset.past), d); });
   } }],
-  widgets: [{ id: "grades.gpa", title: "GPA", icon: "cap", size: "s", link: "#/grades", async render(el) { const d = await api("/api/grades"), a = T.gpa([...d.past, ...termRows(d)]), t = T.gpa(termRows(d)); el.innerHTML = `<div class="card-pad stat"><div class="value">${g2(a.gpa)}</div><div class="sub">projected overall, ${g2(t.gpa)} this term</div></div>`; } }],
+  widgets: [{ id: "grades.gpa", title: "GPA", icon: "cap", size: "s", link: "#/grades", async render(el) { const d = await api("/api/grades"); loadGuesses(d); const a = T.gpa([...d.past, ...termRows(d)]), t = T.gpa(termRows(d)); el.innerHTML = `<div class="card-pad stat"><div class="value">${g2(a.gpa)}</div><div class="sub">projected overall, ${g2(t.gpa)} this term</div></div>`; } }],
   actions: [{ id: "grades.open", title: "What do I need on the final?", icon: "cap", keywords: "gpa grade what if calculator", run: () => Hub.go("#/grades") }],
 });
