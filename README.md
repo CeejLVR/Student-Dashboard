@@ -8,9 +8,21 @@ track deadlines, chat about assignments, and plan study time. The full plan is i
 and a search command that returns cited results. It runs with no GPU and no Ollama (keyword
 search); when Ollama is running it adds embedding search automatically.
 
-## Windows setup
+## Windows: start with a double-click
 
-You need Python 3.11 or newer (3.12 recommended) from python.org. In PowerShell:
+Install Python 3.12 from python.org, then double-click **Start Study Hub.bat**. The first run sets
+everything up; after that it opens in a few seconds. Close its window to stop the app.
+**Add Study Hub to Desktop.bat** puts a shortcut on your desktop.
+
+In the app: **Ctrl+K** searches everything and runs commands, **Alt+C** saves a quick thought from any
+page, **Customise** on Today arranges its widgets, and **Settings > Backup and restore** makes and
+restores backups (one is also made each day the app starts).
+
+Adding a feature: [docs/feature-modules.md](docs/feature-modules.md).
+
+## Manual setup
+
+In PowerShell:
 
 ```powershell
 git clone https://github.com/CeejLVR/Student-Dashboard.git
