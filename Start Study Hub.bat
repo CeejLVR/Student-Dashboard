@@ -24,6 +24,8 @@ if not errorlevel 1 goto start
 echo Installing packages...
 "%VPY%" -m pip install --disable-pip-version-check -q -r requirements.txt
 if errorlevel 1 goto failed
+"%VPY%" -m pip install --disable-pip-version-check -q -r requirements-optional.txt >nul 2>nul
+if errorlevel 1 echo Note: an optional extra could not be installed. Everything else works.
 copy /y requirements.txt .venv\installed-requirements.txt >nul
 
 :start
