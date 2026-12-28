@@ -359,6 +359,27 @@ def edit_highlight(ctx, id):
     return found[0]
 
 
+@feature.get("highlights/<int:id>/image")
+def highlight_image(ctx, id):
+    """The marked area as a picture, for notes."""
+    import pymupdf
+
+    found = _highlights(ctx.conn, "h.id = ?", (id,))
+    if not found or not found[0]["rects"]:
+        raise NotFound("that highlight is gone")
+    h = found[0]
+    xs0, ys0, xs1, ys1 = zip(*h["rects"])
+    with _render_lock, pymupdf.open(_view(ctx.conn, h["item_id"])) as doc:
+        if h["page"] > doc.page_count:
+            raise NotFound("no such page")
+        page = doc[h["page"] - 1]
+        w, ht = page.rect.width, page.rect.height
+        clip_box = pymupdf.Rect(min(xs0) * w, min(ys0) * ht, max(xs1) * w, max(ys1) * ht)
+        z = min(4, 1400 / max(clip_box.width, 1))
+        body = page.get_pixmap(matrix=pymupdf.Matrix(z, z), clip=clip_box, alpha=False).tobytes("png")
+    return Response(body, "image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
 @feature.delete("highlights/<int:id>")
 def delete_highlight(ctx, id):
     ctx.conn.execute("DELETE FROM lib_highlights WHERE id = ?", (id,))

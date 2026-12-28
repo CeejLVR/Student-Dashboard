@@ -26,7 +26,7 @@ CODE = {".py", ".c", ".h", ".cpp", ".hpp", ".cc", ".java", ".js", ".ts", ".v", "
 TEXT = {".txt", ".log"}
 MARKDOWN = {".md", ".markdown"}
 WEB = {".html", ".htm"}
-IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".heif"}
 OFFICE_ONLY = {".ppt", ".doc", ".odt", ".odp", ".rtf"}  # need LibreOffice or Microsoft Office
 KINDS = {".pdf": "pdf", ".pptx": "slides", ".ppt": "slides", ".odp": "slides", ".docx": "doc", ".doc": "doc",
          ".odt": "doc", ".rtf": "doc", ".note": "note", ".epub": "book", ".ipynb": "code",
@@ -247,6 +247,13 @@ def _shrink(data: bytes, limit: int, quality: int = 85) -> bytes:
 def _image_pdf(path: Path, out: Path) -> None:
     import pymupdf
 
+    if path.suffix.lower() in (".heic", ".heif"):  # iPhone photos
+        try:
+            import pillow_heif
+        except ImportError as e:
+            raise ConvertError("is an iPhone photo, which needs an add-on. In the Study Hub folder run: "
+                               "pip install -r requirements-optional.txt") from e
+        pillow_heif.register_heif_opener()
     data = _shrink(path.read_bytes(), 2600, 90)
     pix = pymupdf.Pixmap(data)
     scale = 612 / max(pix.width, 1)
