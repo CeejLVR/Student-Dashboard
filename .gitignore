@@ -1,2 +1,26 @@
+# Python
 __pycache__/
+*.pyc
 .venv/
+venv/
+.pytest_cache/
+
+# Local data: database, caches, exports. Rebuildable from the original files.
+data/*
+!data/.gitkeep
+
+# Demo output (python cli.py demo)
+demo/
+
+# Personal config and secrets
+config/local.toml
+config/google_client_secret*.json
+config/client_secret*.json
+*token*.json
+.env
+
+# Windows / editors
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

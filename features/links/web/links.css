@@ -1,0 +1,11 @@
+.lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.lk-cell { position: relative; } .lk-cell[hidden] { display: none; }
+.lk-tile { display: grid; justify-items: center; gap: 7px; padding: 12px 6px; border-radius: 12px; color: var(--ink); text-align: center; min-width: 0; }
+.lk-tile:hover { background: var(--surface-2); text-decoration: none; }
+.lk-mark { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; font-weight: 700; font-size: 19px; background: hsl(var(--h) 55% 45%); color: #fff; }
+.lk-name { font-size: 13px; font-weight: 550; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-edit { position: absolute; top: 0; right: 0; width: 32px; height: 32px; border: 0; background: none; color: var(--ink-3); cursor: pointer; border-radius: 8px; }
+.lk-edit:hover { background: var(--line); }
+.lk-find { margin-bottom: 14px; }
+button.lk-tile { width: 100%; border: 0; background: none; cursor: pointer; }
+.lk-found { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; }

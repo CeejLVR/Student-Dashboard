@@ -1,0 +1,31 @@
+PLANNING: where it stands (2026-12-28)
+Branch claude/project-thread-5vy4yh, PRs 9 and 11 merged into claude/project-thread-w5rffs (the hub branch).
+PR 16 (class editing, reminders, resizing) is open against it.
+All code is in features/planner/. Tests: tests/test_planner.py.
+
+BUILT AND WORKING
+- Tasks: one-line add with live preview, steps, repeats, priorities, tags, undo, "break into steps" for assignments.
+- Projects: board with drag, templates that plan back from a due date, "no next step" warning.
+- Calendar: day, week, month. Classes, breaks, events, time blocks, Tracker deadlines, study sessions.
+- Other calendars: read-only from an .ics link or file.
+- Plan my day: suggests time blocks around classes and events. No AI.
+- Habits (streaks, rest days), Goals (milestones, number, tasks), Weekly review with a six-week workload.
+- Edit a class in place: Calendar > Class schedule > Edit, or tap a class.
+- Reminders (reminders.py, web/reminders.js): classes, events, tasks, deadlines, exams, morning list.
+  Lead times are in Settings > Reminders.
+- Settings > Planning: planning hours, longest block, break length, week start.
+- Today cards, Ctrl+K actions, "task" and "event" capture, search, agent tools, demo data.
+
+FILES
+quickadd.py line parser   recur.py repeat rules   tasks.py, projects.py plain functions other code may call
+calendar.py feed, classes, blocks, feeds, plan_day   ics.py calendar reader   habits.py goals.py review.py
+routes.py URLs under /api/planner   web/board.js tasks+projects   web/calendar.js   web/life.js habits, goals, review
+
+NOT DONE / IDEAS
+- Reminders only work while Study Hub is open in a browser tab. Reminders with the app closed would need a
+  background program or Windows Task Scheduler.
+- System notifications (the browser permission) have not been tried on his PC. The on-page cards were tested.
+- Blocks and one-off events can be dragged, and resized from the bottom edge, with a mouse. No touch dragging.
+- A task can't be dragged from a list onto the calendar.
+- Not tested with a real Google or UB Learns calendar link, or on Windows. Only made-up .ics text was used.
+- Time guesses for assignments with no estimate are fixed numbers (GUESS_MIN in calendar.py).

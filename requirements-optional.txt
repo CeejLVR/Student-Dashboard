@@ -1,0 +1,5 @@
+# Extras. The launcher tries these, and the app runs without them if one cannot be installed.
+# Supernote .note files (its fusepy dependency needs a working build setup):
+supernotelib==0.7.3
+# iPhone .heic photos in the library:
+pillow-heif==1.9.0

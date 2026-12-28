@@ -1,0 +1,18 @@
+HUB: WHERE THIS LEFT OFF (2026-12-28, 3:56 PM New York)
+Branch: claude/project-thread-w5rffs. PR 5 to main holds everything, PRs 1 to 4 and 6 to 22 included.
+
+DONE
+- Module system, Ctrl+K, quick capture, search everything, Today widgets, navigation, backup and restore,
+  Windows launcher, and all feature branches combined. STATUS.md has the table and what was tested.
+
+- To check a feature PR: merge it in a scratch worktree, run pytest, start `cli.py serve --demo`, open every
+  page. The review's remaining notes are in docs/handoff/review.txt.
+
+NOT DONE
+- "Start Study Hub.bat" and "Add Study Hub to Desktop.bat" were written on Linux and never run on Windows.
+- Nothing has been run on real course files, a real syllabus or a real Google account.
+- Chat only points to sources. Local AI is deferred.
+
+NEXT
+- Christian merges PR 5, pulls main on his PC and double-clicks the launcher. Fix whatever that shows.
+- Then import one real course and check the reader, search and cards against it.

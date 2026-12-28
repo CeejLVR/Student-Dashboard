@@ -1,0 +1,18 @@
+AGENTS / SHARED BRAIN: where this was left off  (2026-12-28)
+Branch: claude/project-thread-ywolqd. First part merged in PR 6. Scheduled jobs are a second PR to
+claude/project-thread-w5rffs (hub branch), not merged yet.
+Read docs/agents.md first. Code: features/agents/, tests: tests/test_agents.py.
+
+WORKS (tested)
+- Agents page: agents and permissions, review list, memory, skills, project folders, activity with undo.
+- MCP connection, checked with the official Python MCP client (new and old protocol versions).
+- Other features' actions appear to agents by themselves, with the same permissions and undo.
+- Scheduled jobs (features/agents/schedule.py), each off until turned on. They run only while the app is open.
+
+NOT TESTED YET
+- "Give it a job" with a signed-in Claude Code (the build machine had no sign-in). Try it on the PC: Agents > Librarian.
+- The Connect command on Windows. It should work as is; check with `claude mcp list`.
+
+LEFT TO BUILD
+- Local model engine (ENGINES in features/agents/runner.py).
+- Pointing out which memories an agent never uses.

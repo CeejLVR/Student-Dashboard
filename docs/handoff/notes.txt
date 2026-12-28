@@ -1,0 +1,35 @@
+NOTES AND INBOX: WHERE I LEFT OFF (2026-12-28)
+
+WORKING
+- Notes page (#/notes): Markdown editor with write / split / read views, live preview, math (KaTeX,
+  kept in features/notes/vendor so it works offline), coloured code (C, Verilog, VHDL, assembly,
+  Python...), tables, callouts, checkboxes, pasted images, autosave.
+- [[ links to notes, courses, deadlines, exams, topics and source pages, with autocomplete.
+  Backlinks, "mentioned, not linked", links to notes not written yet. Renaming fixes every link.
+- #tags, search, pins, daily notes, 11 templates you can edit, "question :: answer" lines with a quiz.
+- Version history with a diff, restore, checkpoints, and who made each edit. Trash.
+- Graph view. Loose ends (unlinked notes, broken links). All open checkboxes in one list.
+- Export everything as plain Markdown (zip); import Markdown files (Obsidian style front matter).
+- Inbox page: captures get a suggested place, course and date. Sort to a new note, daily note,
+  existing note or deadline, with undo, "tomorrow", and keyboard keys.
+- Agent tools: notes.search/read/health/create/update/append, inbox.list/add.
+
+CODE MAP
+- features/notes/store.py   notes, links, history    markdown.py  parsing
+- features/notes/inbox.py   inbox and sorting        files.py     attachments, export, import
+- features/notes/routes.py  API                      web/         pages
+- features/inbox/           thin page + API over features/notes/inbox.py
+- tests/test_notes.py
+
+ADDED IN THE SECOND ROUND
+- Inbox sorts to Tasks and the Library too, both with undo. Words around a link become the library note.
+- "question :: answer" lines go to the flashcard deck from a button on the note, or for all notes under
+  Notes > "...". Editing a line updates the same card and keeps its schedule. (features/notes/cards.py)
+- "Notes about this" with a "+ Note" button in the Tracker's edit dialog and the library reader.
+  (features/notes/web/notes-related.js watches for those pages; it relies on #item-form and .rd-side.)
+
+NOT DONE
+- Cards are sent when you press the button, not automatically. Removing a line leaves its card in the deck.
+- No command-line export (files.export_folder is ready for it).
+- Sorting to the library was tested with a stand-in page, not a real website.
+- Not tested on Windows or with Firefox/Safari.
