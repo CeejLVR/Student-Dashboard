@@ -64,8 +64,10 @@ def add_upload(conn, cfg, name: str, tmp: Path, course_id: int | None = None, fo
     try:
         return [index_file(conn, cfg, path, course_id=course_id, hint=f"{folder}/{name}", origin="upload", **meta)]
     except ConvertError as e:
-        path.unlink(missing_ok=True)  # only the copy made above
-        return [{"name": name, "error": str(e)}]
+        error = str(e)
+    # Outside the except block, so nothing the error was holding is still open. Only the copy made above.
+    path.unlink(missing_ok=True)
+    return [{"name": name, "error": error}]
 
 
 def _add_zip(conn, cfg, name, tmp, course_id, folder) -> list[dict]:
