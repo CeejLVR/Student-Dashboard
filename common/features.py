@@ -50,6 +50,7 @@ class Ctx:
     body: Any = field(default_factory=dict)     # JSON object, or bytes for raw=True routes
     upload: Path | None = None                  # temp file for upload=True routes (deleted afterwards)
     feature: str = ""
+    on_this_pc: bool = False                    # the browser runs on the same computer as the server
 
     @property
     def now(self) -> datetime:

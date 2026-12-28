@@ -2,17 +2,16 @@ EVERYDAY AND ENGINEERING TOOLS: WHERE THIS LEFT OFF
 Branch: claude/project-thread-cde9zb (pull request into claude/project-thread-w5rffs)
 
 DONE
-- features/toolbox: calculator with history, number bases and ALU flags, IEEE 754, truth tables and K-maps,
+- features/toolbox: calculator with history, number bases and ALU flags, function plotter, IEEE 754, truth tables and K-maps,
   circuits, resistor codes, cache and CPU, linear equations, units. Engine: web/calc.js (tests run it in node).
 - features/reference: formula sheet (LaTeX drawn with web/tex.js) and code snippets, both with starter content.
-- features/grades: GPA, what-if scores, needed averages, target GPA. Reads the Tracker, never writes to it.
-- features/links: launcher. features/money: spending, budgets, subscriptions, bank CSV import.
+- features/grades: GPA, what-if scores (saved), needed averages, target GPA. Reads the Tracker, never writes to it.
+- features/links: launcher, including programs on the PC (ctx.on_this_pc: never from the network or a proxy). features/money: spending, budgets, subscriptions, bank CSV import.
 - features/career: internship board with follow-up reminders and CSV export.
 - Shared: common/records.py (form validation and routes), features/toolbox/web/forms.js (add/edit dialog).
 
 NOT DONE
-- Launching a local program that has no app link (only addresses such as vscode:// work).
-  It needs a "this computer only" check in the server first, or anyone on the network could start programs.
+- The Start Menu list and starting programs (Launcher) are tested with a stand-in, not yet on a real Windows PC.
 - CSV import guesses the columns; it has only been tried on made-up bank files.
 
 HOW TO CHECK

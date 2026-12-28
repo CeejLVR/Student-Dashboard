@@ -228,7 +228,7 @@ def make_handler(app: App):
             if not hit:
                 return False
             route, args = hit
-            ctx = mods.Ctx(conn, app.cfg, q, feature=feature.id)
+            ctx = mods.Ctx(conn, app.cfg, q, feature=feature.id, on_this_pc=self._on_this_pc())
             try:
                 if route.upload:
                     ctx.upload = self._save_upload(route.limit)
@@ -252,6 +252,14 @@ def make_handler(app: App):
                 if ctx.upload:
                     ctx.upload.unlink(missing_ok=True)
             return True
+
+        def _on_this_pc(self) -> bool:
+            """True only for a direct request from this computer: not the network, not through a proxy or tunnel."""
+            host = (self.headers.get("Host") or "").lower()
+            name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+            forwarded = any(h.lower() == "forwarded" or h.lower().startswith("x-forwarded") for h in self.headers.keys())
+            return (self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1") and not forwarded
+                    and name in ("localhost", "127.0.0.1", "[::1]"))
 
         def _save_upload(self, limit: int) -> Path:
             """Stream the request body to a temp file, so a large upload never sits in memory."""

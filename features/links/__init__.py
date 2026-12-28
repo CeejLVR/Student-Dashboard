@@ -1,5 +1,9 @@
 """Launcher: the sites and apps he opens every day, in groups, most used first."""
+import os
 import re
+import subprocess
+import sys
+from pathlib import Path
 
 from common import records as rec
 from common.features import Feature, NotFound, match_all
@@ -12,7 +16,7 @@ CREATE TABLE IF NOT EXISTS links_items (
 );""")
 
 # Schemes that would run code inside the dashboard page or read local files through it.
-BLOCKED = ("javascript", "data", "vbscript", "blob", "about", "file", "view-source")
+BLOCKED = ("javascript", "data", "vbscript", "blob", "about", "file", "view-source", "program")
 
 
 def clean_url(v, name="address"):
@@ -32,9 +36,76 @@ rec.routes(feature, "links_items", {"title": rec.text(100, True), "url": clean_u
                                     "note": rec.text(300), "pinned": rec.flag()})
 
 
+# ---------------------------------------------------------------- programs on this computer
+# Stored as "program:<path>". Saving and starting one both need ctx.on_this_pc, and clean_url refuses the
+# prefix, so a phone or another device on the network can never add or start a program.
+PROGRAM = "program:"
+
+
+def open_path(path: str) -> None:
+    if sys.platform == "win32":
+        os.startfile(path)  # noqa: S606  (the same as a double-click in Explorer)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
+def local_only(ctx):
+    if not ctx.on_this_pc:
+        raise ValueError("programs can only be added and started from the computer Study Hub runs on")
+
+
+def clean_path(v) -> str:
+    v = str(v or "").strip().strip('"')
+    if not v or len(v) > 1000 or v.startswith(("\\\\", "//")) or not Path(v).is_absolute():
+        raise ValueError("enter the full path, such as C:\\Program Files\\App\\app.exe")
+    if not Path(v).exists():
+        raise ValueError("nothing was found at that path")
+    return v
+
+
+def start_menu() -> list[dict]:
+    """Start Menu shortcuts, the easiest way to pick an installed program. Empty off Windows."""
+    found = {}
+    for base in (os.environ.get("ProgramData"), os.environ.get("APPDATA")):
+        folder = Path(base, "Microsoft", "Windows", "Start Menu", "Programs") if base else None
+        if folder and folder.is_dir():
+            for p in folder.rglob("*.lnk"):
+                if not re.search(r"uninstall|readme|release notes|website", p.stem, re.I):
+                    found[p.stem] = str(p)
+    return [{"name": k, "path": v} for k, v in sorted(found.items(), key=lambda kv: kv[0].lower())]
+
+
+@feature.get("programs")
+def programs(ctx):
+    return {"available": ctx.on_this_pc, "programs": start_menu() if ctx.on_this_pc else []}
+
+
+@feature.post("programs")
+def add_program(ctx):
+    local_only(ctx)
+    path = clean_path(ctx.body.get("path"))
+    f = rec.clean({"title": rec.text(100), "grp": rec.text(40), "pinned": rec.flag()}, ctx.body, False)
+    f["title"] = f.get("title") or Path(path).stem[:100] or path[:100]
+    return {"id": rec.insert(ctx.conn, "links_items", {**f, "url": PROGRAM + path})}
+
+
+@feature.post("<int:id>/start")
+def start(ctx, id):
+    local_only(ctx)
+    r = ctx.conn.execute("SELECT url FROM links_items WHERE id = ?", (id,)).fetchone()
+    if not r or not r["url"].startswith(PROGRAM):
+        raise NotFound("no such program")
+    path = clean_path(r["url"][len(PROGRAM):])
+    try:
+        open_path(path)
+    except OSError as e:
+        raise ValueError(f"could not start it: {e.strerror or e}")
+    used(ctx, id)
+
+
 @feature.get()
 def items(ctx):
-    return {"items": [dict(r) for r in ctx.conn.execute(
+    return {"on_this_pc": ctx.on_this_pc, "items": [dict(r) for r in ctx.conn.execute(
         "SELECT * FROM links_items ORDER BY pinned DESC, uses DESC, title COLLATE NOCASE")]}
 
 
@@ -48,7 +119,7 @@ def used(ctx, id):
 @feature.search
 def search(ctx, q, limit):
     where, args = match_all(q, "title", "url", "grp", "note")
-    return [{"title": r["title"], "url": r["url"], "snippet": r["note"], "meta": r["grp"] or "Launcher", "icon": "rocket"}
+    return [{"title": r["title"], "url": "#/links" if r["url"].startswith(PROGRAM) else r["url"], "snippet": r["note"], "meta": r["grp"] or "Launcher", "icon": "rocket"}
             for r in ctx.conn.execute(f"SELECT * FROM links_items WHERE {where} ORDER BY uses DESC LIMIT ?", [*args, limit])]
 
 

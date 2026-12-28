@@ -10,6 +10,7 @@ from features import career, links, money
 
 class Ctx:
     demo = False
+    on_this_pc = False
 
     def __init__(self, conn):
         self.conn, self.query, self.body, self.now, self.cfg = conn, {}, {}, datetime(2027, 2, 10, 9, 0), {}
@@ -39,7 +40,7 @@ def test_links_block_script_addresses(ctx):
     assert links.clean_url("github.com") == "https://github.com"
     assert links.clean_url("localhost:3000/x") == "https://localhost:3000/x"
     assert links.clean_url("vscode://") == "vscode://"
-    for bad in ("javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,x", "java\nscript:x", "file:///c:/x", ""):
+    for bad in ("javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,x", "java\nscript:x", "file:///c:/x", "program:/bin/sh", ""):
         with pytest.raises(ValueError):
             links.clean_url(bad)
     i = call(ctx, "links", "POST", "", {"title": "A", "url": "a.com"})["id"]
@@ -117,3 +118,50 @@ def test_grades_reads_tracker_and_checks_cutoffs(ctx):
         call(ctx, "grades", "POST", "guesses", {"guesses": {"x": 1}})
     with pytest.raises(ValueError):
         call(ctx, "grades", "POST", "courses/1", {"cutoffs": {k: 90 for k in ("A", "A-")}})
+
+
+def test_programs_start_only_from_this_pc(ctx, tmp_path, monkeypatch):
+    app, opened = tmp_path / "tool.exe", []
+    app.write_text("x")
+    monkeypatch.setattr(links, "open_path", opened.append)
+    with pytest.raises(ValueError):
+        call(ctx, "links", "POST", "programs", {"path": str(app)})
+    ctx.on_this_pc = True
+    i = call(ctx, "links", "POST", "programs", {"path": f'"{app}"'})["id"]
+    for bad in ("tool.exe", str(tmp_path / "missing.exe"), "\\\\server\\share\\x.exe", ""):
+        with pytest.raises(ValueError):
+            call(ctx, "links", "POST", "programs", {"path": bad})
+    call(ctx, "links", "POST", f"{i}/start")
+    assert opened == [str(app)] and call(ctx, "links", "GET")["items"][0]["uses"] == 1
+    ctx.on_this_pc = False
+    with pytest.raises(ValueError):
+        call(ctx, "links", "POST", f"{i}/start")
+    with pytest.raises(ValueError):                    # the ordinary edit form can't smuggle a program in
+        call(ctx, "links", "POST", str(i), {"url": "program:/bin/sh"})
+    assert opened == [str(app)]
+
+
+def test_server_knows_which_requests_are_local(tmp_path):
+    import json
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from common.config import load_config
+    from web.server import App, make_handler
+    cfg = load_config()
+    cfg["paths"]["data_dir"] = str(tmp_path)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(App(cfg)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        def local(**headers):
+            req = urllib.request.Request(f"http://127.0.0.1:{httpd.server_port}/api/links/programs",
+                                         headers={k.replace("_", "-"): v for k, v in headers.items()})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.load(r)["available"]
+        assert local()
+        assert not local(X_Forwarded_For="100.64.0.2")
+        assert not local(Host="192.168.1.5:8765")
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
