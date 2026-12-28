@@ -59,7 +59,7 @@ SKILLS = [
 
 def seed(conn) -> None:
     if conn.execute("SELECT 1 FROM meta WHERE key = 'agents_seeded'").fetchone():
-        return
+        return _seed_schedules(conn)
     conn.execute("INSERT INTO meta(key, value) VALUES ('agents_seeded', '1')")
     for key, name, kind, purpose, instructions, access, skills in AGENTS:
         conn.execute("INSERT OR IGNORE INTO agents(key, name, kind, purpose, instructions, access, skills, created_at) "
@@ -68,3 +68,14 @@ def seed(conn) -> None:
     for name, description, body in SKILLS:
         conn.execute("INSERT OR IGNORE INTO agent_skills(name, description, body, origin, updated_at) "
                      "VALUES (?,?,?,'starter',?)", (name, description, body, now()))
+    _seed_schedules(conn)
+
+
+def _seed_schedules(conn) -> None:
+    """One ready-made schedule, switched off. Added once, also to databases from before schedules existed."""
+    if conn.execute("SELECT 1 FROM meta WHERE key = 'agents_schedules_seeded'").fetchone():
+        return
+    conn.execute("INSERT INTO meta(key, value) VALUES ('agents_schedules_seeded', '1')")
+    conn.execute("INSERT INTO agent_schedules(agent_id, task, days, time, enabled, created_at) SELECT id, ?, '[6]', "
+                 "'18:00', 0, ? FROM agents WHERE key = 'librarian'",
+                 ("Check the brain and suggest what to tidy up. Keep it to the five most useful fixes.", now()))
