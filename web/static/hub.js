@@ -269,7 +269,14 @@ const Hub = (() => {
     if (f) f.title.value = title;
     return { message: "" };
   }
-  const defaultLayout = () => [...WIDGETS.values()].filter((w) => w.default).map((w) => ({ id: w.id, size: w.size }));
+  // The first-run layout: what's next at the top, wide cards beside narrow ones so there are no holes.
+  const FIRST = [["ask", "xl"], ["stats", "xl"], ["upcoming", "l"], ["planner.today", "s"], ["planner.agenda", "s"], ["courses", "l"],
+                 ["planner.habits", "s"], ["links.pinned", "s"], ["library.reading", "s"], ["notes.recent", "s"]];
+  function defaultLayout() {
+    const on = [...WIDGETS.values()].filter((w) => w.default && !(w.id === "plan" && WIDGETS.has("planner.agenda"))); // the schedule includes the study plan
+    const first = FIRST.filter(([id]) => on.some((w) => w.id === id)).map(([id, size]) => ({ id, size }));
+    return [...first, ...on.filter((w) => !first.some((f) => f.id === w.id)).map((w) => ({ id: w.id, size: w.size }))];
+  }
   const layout = () => settings.widgets || defaultLayout();
 
   async function drawWidget(card) {

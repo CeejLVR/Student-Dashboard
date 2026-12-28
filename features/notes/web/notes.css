@@ -8,7 +8,7 @@
 .nt-list { height: calc(100vh - 150px); display: flex; flex-direction: column; overflow: hidden; }
 .nt-find { padding: 12px 12px 8px; }
 .nt-find .input { height: 36px; }
-.nt-filter { display: flex; gap: 5px; padding: 0 12px 8px; flex-wrap: wrap; max-height: 66px; overflow: hidden; }
+.nt-filter { display: flex; gap: 5px; padding: 0 12px 8px; flex-wrap: wrap; max-height: 61px; overflow: hidden; }
 .nt-filter .chip { height: 24px; font-size: 12px; padding: 0 8px; }
 .nt-rows { overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
 .nt-row { display: block; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--ink); }

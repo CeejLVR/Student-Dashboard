@@ -25,7 +25,7 @@ Feature modules: see "Features combined" below. Per-part hand-off notes: docs/ha
 | Agents and memory (PR 6) | Combined |
 | Library: imports, reader, highlights, clips, reading list (PR 7) | Combined |
 | Notes and inbox (PR 8) | Combined |
-| Planner: tasks, projects, calendar, habits, goals, review | Not combined yet |
+| Planner: tasks, projects, calendar, habits, goals, review (PR 9) | Combined |
 | Study: flashcards, quizzes, timer, planner | Not combined yet |
 | Tools: calculators, launcher, money, internships, grades | Not combined yet |
 
