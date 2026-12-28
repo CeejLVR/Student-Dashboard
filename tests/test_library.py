@@ -1,7 +1,9 @@
 import base64
 import io
 import json
+import os
 import zipfile
+from pathlib import Path
 
 import pymupdf
 import pytest
@@ -13,6 +15,7 @@ from common.db import connect, get_or_create_course
 from common.features import Ctx
 from features import library as lib
 from features.library import clip, importer, watch
+from features.library.convert import ConvertError, convert
 from tests.fixtures import make_pdf
 
 HAZARDS = "A data hazard occurs when an instruction needs a result still in the pipeline. Forwarding avoids most stalls."
@@ -253,3 +256,23 @@ def test_joined_letters_are_searchable(ctx):
     put(ctx, "o.md", b"Office hours: this fixes the efficient workflow")
     for word in ("office", "fixes", "efficient", "workflow"):
         assert ctx.conn.execute("SELECT COUNT(*) FROM chunks_fts WHERE chunks_fts MATCH ?", (word,)).fetchone()[0] == 1
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").exists(), reason="needs /proc to list open files")
+@pytest.mark.parametrize("name", ["broken.pdf", "broken.epub"])
+def test_broken_files_are_closed_before_the_error_is_handled(tmp_path, name):
+    # Windows can't delete a file that is still open, so a failed import would leave its copy behind.
+    path = tmp_path / name
+    path.write_bytes(b"not really a document")
+    try:
+        convert(path, "0" * 64, tmp_path / "views")
+    except ConvertError:
+        held = [os.readlink(f) for f in Path("/proc/self/fd").iterdir() if os.path.islink(f)]
+        assert str(path) not in held
+    else:
+        pytest.fail("a broken file should not convert")
+
+
+def test_a_broken_upload_leaves_no_copy(ctx):
+    assert put(ctx, "broken.pdf", b"nope")[0]["error"]
+    assert not list((importer.root(ctx.cfg) / "files").iterdir())

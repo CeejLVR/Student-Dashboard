@@ -122,7 +122,8 @@ def convert(path: Path, sha256: str, views: Path, cfg: dict | None = None) -> Co
 def _read_pdf(path: Path, kind: str, view: Path | None, converter: str) -> Converted:
     import pymupdf
 
-    with pymupdf.open(path) as doc:
+    # From bytes, not the path: when opening fails, MuPDF keeps the file open, and Windows then can't delete it.
+    with pymupdf.open(stream=path.read_bytes(), filetype="pdf") as doc:
         if doc.needs_pass:
             raise ConvertError("is password-protected. Save a copy without the password and add that")
         pages = [Page(p.get_text("text", sort=True).replace("\xa0", " ").translate(LIGATURES)) for p in doc]
@@ -141,7 +142,7 @@ def _read_pdf(path: Path, kind: str, view: Path | None, converter: str) -> Conve
 def _epub(path: Path, out: Path) -> Converted:
     import pymupdf
 
-    with pymupdf.open(path) as doc:
+    with pymupdf.open(stream=path.read_bytes(), filetype="epub") as doc:  # bytes: see _read_pdf
         doc.layout(width=480, height=680, fontsize=12)
         meta = doc.metadata or {}
         toc = doc.get_toc(simple=True)
