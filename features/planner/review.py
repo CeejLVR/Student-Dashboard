@@ -5,10 +5,10 @@ import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from planner import calendar as C
-from planner import goals, habits, projects
-from planner import tasks as T
-from planner import util as U
+from features.planner import calendar as C
+from features.planner import goals, habits, projects
+from features.planner import tasks as T
+from features.planner import util as U
 
 
 def get(conn: sqlite3.Connection, week: str | None = None, now: datetime | None = None) -> dict:

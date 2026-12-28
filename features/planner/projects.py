@@ -7,8 +7,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from planner import tasks as T
-from planner import util as U
+from features.planner import tasks as T
+from features.planner import util as U
 
 STATUSES = ("active", "paused", "done", "archived")
 

@@ -14,8 +14,8 @@ import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from planner import recur as R
-from planner import util as U
+from features.planner import recur as R
+from features.planner import util as U
 
 _WD = {n: i for i, names in enumerate((
     ("monday", "mon"), ("tuesday", "tues", "tue"), ("wednesday", "weds", "wed"), ("thursday", "thurs", "thur", "thu"),

@@ -3,16 +3,14 @@ from __future__ import annotations
 
 import sqlite3
 
-from planner import calendar as C
-from planner import goals, habits, projects, quickadd, review
-from planner import schema
-from planner import tasks as T
-from planner import util as U
+from features.planner import calendar as C
+from features.planner import goals, habits, projects, quickadd, review
+from features.planner import tasks as T
+from features.planner import util as U
 
 
 def handle(method: str, parts: list[str], q: dict, body: dict | None, conn: sqlite3.Connection, cfg: dict | None = None):
     """parts is the path after /api/planner, already split."""
-    schema.ensure(conn)
     head = parts[0] if parts else ""
     rid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
     act = parts[2] if len(parts) > 2 else (parts[1] if len(parts) > 1 and rid is None else None)

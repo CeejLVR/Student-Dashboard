@@ -7,11 +7,11 @@ import math
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from planner import ics
-from planner import quickadd
-from planner import recur as R
-from planner import tasks as T
-from planner import util as U
+from features.planner import ics
+from features.planner import quickadd
+from features.planner import recur as R
+from features.planner import tasks as T
+from features.planner import util as U
 
 CLASS_KINDS = ("lecture", "recitation", "lab", "seminar", "office_hours", "work", "other")
 # Rough minutes for an assignment with no estimate. Shown to him as a guess and easy to resize.
@@ -454,13 +454,13 @@ def _work(conn, d: date, now: datetime) -> list[dict]:
         score = (100 / (max(left, 0) + 1) if left is not None else 8) + prio * 12 + (weight or 0) + (60 if chosen else 0)
         if left is not None and left < 0:
             score += 40
-        when = ("" if left is None else "overdue" if left < 0 else "due that day" if left == 0 and d != now.date() else
-                "due today" if left == 0 else "due the next day" if left == 1 and d != now.date() else
-                "due tomorrow" if left == 1 else f"due in {left} days")
+        ahead = (U.dt(due).date() - now.date()).days if due else None
+        when = ("" if ahead is None else "overdue" if ahead < 0 else "due today" if ahead == 0 else
+                "due tomorrow" if ahead == 1 else f"due in {ahead} days")
         why = " · ".join(x for x in ("you picked this day" if chosen else "", when,
                                      f"{weight:g}% of grade" if weight else "", "high priority" if prio == 3 else "") if x)
         before = U.dt(due) if due and len(due) > 10 and left == 0 else None
-        out.append({"title": title, "today_min": int(min(mins, share)), "score": score, "why": why or "no due date",
+        out.append({"title": title, "today_min": math.ceil(min(mins, share) / 5) * 5, "score": score, "why": why or "no due date",
                     "urgent": urgent or chosen, "before": before, "course": row["course"], "code": row["code"], **ids})
 
     for t in T.list_open(conn, now=now):

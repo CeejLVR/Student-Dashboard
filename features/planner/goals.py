@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from planner import util as U
+from features.planner import util as U
 
 METRICS = ("milestones", "number", "tasks")
 STATUSES = ("active", "done", "dropped")

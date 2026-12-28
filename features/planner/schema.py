@@ -1,7 +1,6 @@
 """Tables for the planning package. All names start with plan_ so they cannot clash with other features."""
 from __future__ import annotations
 
-import sqlite3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS plan_goals (
@@ -104,5 +103,3 @@ CREATE TABLE IF NOT EXISTS plan_reviews (
 """
 
 
-def ensure(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA)

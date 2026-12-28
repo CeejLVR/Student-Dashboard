@@ -6,8 +6,8 @@ import re
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from planner import recur as R
-from planner import util as U
+from features.planner import recur as R
+from features.planner import util as U
 
 MAX_BYTES = 8_000_000
 MAX_EVENTS = 5000

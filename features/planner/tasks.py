@@ -9,9 +9,9 @@ import json
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from planner import quickadd
-from planner import recur as R
-from planner import util as U
+from features.planner import quickadd
+from features.planner import recur as R
+from features.planner import util as U
 from tracker.store import clean_when
 
 STATUSES = ("todo", "doing", "waiting", "done")
@@ -327,7 +327,7 @@ def open_assignments(conn: sqlite3.Connection, now: datetime | None = None, days
 
 def board(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     """Everything the Tasks page needs in one call."""
-    from planner import projects
+    from features.planner import projects
 
     now = now or U.now_local()
     tasks = list_open(conn, now=now)
