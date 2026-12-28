@@ -1,0 +1,6 @@
+NOTES AND INBOX: WHERE I LEFT OFF (2026-12-28)
+
+Done: storage and API in features/notes (links, backlinks, tags, daily notes, templates, history,
+export/import, inbox with sorting and undo, agent tools). Tests in tests/test_notes.py.
+
+Next: the notes and inbox pages (features/notes/web, features/inbox/web).
