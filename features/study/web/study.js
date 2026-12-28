@@ -25,7 +25,7 @@ function blockRow(s) {
   const missed = !s.completed && b < new Date();
   return `<li class="st-block ${s.completed ? "done" : ""}" style="--cc:${s.course ? courseColor(s.course) : "var(--accent)"}">
     <button type="button" class="st-check" data-done="${s.id}" aria-pressed="${!!s.completed}" aria-label="Mark ${esc(s.title)} done">${s.completed ? icon("check") : ""}</button>
-    <button type="button" class="st-block-main" data-edit="${s.id}"><b>${esc(s.title)}</b><span class="faint small">${esc(fmtTime(a))}, ${mins} min${s.why ? ` · ${esc(s.why)}` : ""}${s.locked ? " · fixed" : ""}${missed ? " · missed" : ""}</span></button>
+    <button type="button" class="st-block-main" data-edit="${s.id}"><b>${esc(s.title)}</b><span class="faint small">${esc(fmtTime(a))}, ${mins} min${s.why ? ` · ${esc(s.why)}` : ""}${s.locked ? " · fixed" : ""}${missed ? " · missed" : ""}</span>${s.clash ? `<span class="small st-clash">Overlaps ${esc(s.clash)}. Re-plan or move it.</span>` : ""}</button>
     ${s.code ? courseChip(s.code, s.course) : ""}
     ${s.completed ? "" : s.kind === "cards" ? `<a class="btn small" href="#/study/review">Review</a>` : `<button type="button" class="btn small" data-start="${s.id}" data-min="${mins}">Start</button>`}</li>`;
 }
@@ -133,7 +133,7 @@ async function prefsDialog() {
   const { prefs: p } = await lists();
   const n = (label, name, min, max, hint = "", step = 1, value = p[name]) => field(label, `<input class="input" type="number" name="${name}" min="${min}" max="${max}" step="${step}" value="${value}" required>`, hint);
   dialog(`<form class="sheet-body">${dialogHead("Study times and goals")}
-    <h3>When you can study</h3><div class="faint small">Separate times with commas. Leave a day empty to keep it free.</div>
+    <h3>When you can study</h3><div class="faint small">Separate times with commas. Leave a day empty to keep it free. Classes and events on your calendar are skipped by themselves.</div>
     ${DAYS.map((d, i) => `<label class="st-win"><span>${d}</span><input class="input" name="w${i}" value="${esc(p.windows[i])}" placeholder="16:00-18:00, 19:00-21:00"></label>`).join("")}
     <h3>Plan</h3><div class="grid3">${n("Block length", "block_min", 15, 180, "minutes")}${n("Break between", "gap_min", 0, 60, "minutes")}${n("Plan ahead", "horizon_days", 3, 60, "days")}</div>
     <h3>Timer and goal</h3><div class="grid3">${n("Focus", "focus_min", 5, 180, "minutes")}${n("Break", "break_min", 1, 60, "minutes")}${n("Weekly goal", "weekly_goal_hours", 0, 100, "hours", 0.5)}</div>
